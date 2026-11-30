@@ -30,7 +30,7 @@ const CHUTE = 520
  * Le logo complet reste affiché ce temps (ms), puis on passe à la suite, que le préchargement
  * des photos soit fini ou non : il continue en arrière-plan.
  */
-const AFFICHAGE = 2000
+const AFFICHAGE = 800
 /** Au-delà, on renonce à l'intro si le logo n'a pas pu être chargé (ms). */
 const DELAI_LOGO = 3000
 
