@@ -46,6 +46,7 @@ const { prefs } = usePreferences()
 const bgEl = ref<HTMLDivElement>()
 const bgMap = shallowRef<Map>()
 const tuiles = ref({ url: '', largeur: 0, hauteur: 0 })
+const logo = `${import.meta.env.BASE_URL}logo_atolcd_marque_tagline_cmjn.svg`
 let drifting = false
 
 const total = computed(() => GAMES.reduce((sum, g) => sum + (prefs.records[g.id] ?? 0), 0))
@@ -110,11 +111,16 @@ onBeforeUnmount(() => {
         <p class="text-xs font-extrabold tracking-widest text-cassis uppercase">
           GeoDataDays 2027 · Dijon
         </p>
-        <h1
-          class="font-display text-[clamp(34px,9vw,64px)] leading-none font-extrabold text-balance"
-        >
-          Géo<span class="text-tuile">Chouette</span>
-        </h1>
+        <div class="flex items-center justify-between gap-3">
+          <h1
+            class="min-w-0 font-display text-[clamp(30px,8vw,64px)] leading-none font-extrabold text-balance"
+          >
+            Géo<span class="text-tuile">Chouette</span>
+          </h1>
+          <a href="https://www.atolcd.com" target="_blank" rel="noopener" class="shrink-0">
+            <img :src="logo" alt="Atol CD" class="logo-atolcd" data-testid="logo-atolcd" />
+          </a>
+        </div>
         <p class="max-w-prose text-muted md:text-lg">
           Deux défis cartographiques autour des légendes de Dijon : renifler les trésors de la ville
           avec un pot de moutarde, et rattraper la chouette sur son parcours de bronze. Chaque jeu

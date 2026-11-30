@@ -88,6 +88,11 @@ body {
     object-fit: cover;
     display: block;
   }
+  /* Logo Atol CD de l'accueil, à côté du titre */
+  .logo-atolcd {
+    height: clamp(36px, 10vw, 128px);
+    width: auto;
+  }
   /* Photo entière, sans recadrage (fiches) */
   .photo-contain img {
     object-fit: contain;
