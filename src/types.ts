@@ -30,6 +30,8 @@ export interface Tresor extends PhotoRef {
 /** Une étape du parcours de « Sauve la chouette ». */
 export interface Etape extends PhotoRef {
   nom: string
+  /** Détail affiché une fois l’étape atteinte. */
+  txt: string
   p: Coordinate
 }
 

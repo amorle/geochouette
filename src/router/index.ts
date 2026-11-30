@@ -18,6 +18,12 @@ export const router = createRouter({
       component: () => import('@/views/ChouetteView.vue'),
       meta: { title: 'Sauve la chouette · GéoChouette' },
     },
+    {
+      path: '/visite',
+      name: 'visite',
+      component: () => import('@/views/VisiteView.vue'),
+      meta: { title: 'Visite express de Dijon · GéoChouette' },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

@@ -186,6 +186,26 @@ onBeforeUnmount(() => {
         </li>
       </ul>
 
+      <RouterLink
+        to="/visite"
+        class="game-card glass group h-auto! flex-row! items-center gap-3 p-4 md:p-5"
+        data-testid="card-visite"
+      >
+        <!-- eslint-disable-next-line vue/no-v-html -- SVG interne -->
+        <span
+          class="grid size-11 shrink-0 place-items-center rounded-xl bg-cassis text-white [&>svg]:size-6"
+          v-html="iconSvg('pin')"
+        />
+        <span class="flex min-w-0 flex-1 flex-col">
+          <b class="font-display text-lg md:text-xl">Première fois à Dijon ?</b>
+          <span class="text-[15px] text-muted"
+            >La visite express : l’essentiel du centre historique dans l’ordre le plus court, à
+            pied, depuis la gare.</span
+          >
+        </span>
+        <span class="shrink-0 font-bold text-ink">Visiter →</span>
+      </RouterLink>
+
       <details class="glass rounded-2xl px-4 py-3 text-sm text-muted">
         <summary class="cursor-pointer font-bold">Crédits photos (Wikimedia Commons)</summary>
         <ul class="mt-2 grid gap-1 pl-4 md:grid-cols-2">
