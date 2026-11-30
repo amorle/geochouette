@@ -526,3 +526,11 @@ body {
   width: 100%;
   height: 100%;
 }
+
+/* Bandeau de tuiles vernissées (HomeView) : un pan de toit, avec son faîtage sombre. */
+.tuiles-bandeau {
+  background-repeat: repeat-x;
+  border-top: 3px solid #3a2418;
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.3);
+}

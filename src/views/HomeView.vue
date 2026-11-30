@@ -45,7 +45,7 @@ const basemaps = useBasemaps()
 const { prefs } = usePreferences()
 const bgEl = ref<HTMLDivElement>()
 const bgMap = shallowRef<Map>()
-const tuiles = ref('')
+const tuiles = ref({ url: '', largeur: 0, hauteur: 0 })
 let drifting = false
 
 const total = computed(() => GAMES.reduce((sum, g) => sum + (prefs.records[g.id] ?? 0), 0))
@@ -98,8 +98,12 @@ onBeforeUnmount(() => {
       class="mx-auto flex max-w-5xl flex-col gap-4 px-4 pt-[calc(18px+env(safe-area-inset-top))] pb-8 md:gap-6 md:px-8 md:pt-10"
     >
       <div
-        class="h-4.5 rounded shadow-md"
-        :style="{ backgroundImage: `url(${tuiles})`, backgroundSize: '36px 18px' }"
+        class="tuiles-bandeau"
+        :style="{
+          backgroundImage: `url(${tuiles.url})`,
+          backgroundSize: `${tuiles.largeur}px ${tuiles.hauteur}px`,
+          height: `${tuiles.hauteur}px`,
+        }"
       />
 
       <section class="glass flex flex-col gap-2 rounded-2xl p-5 md:p-8">
