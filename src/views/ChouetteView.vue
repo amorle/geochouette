@@ -7,6 +7,8 @@ import { boundingExtent, buffer } from 'ol/extent'
 import type { Coordinate } from 'ol/coordinate'
 import GameShell from '@/components/GameShell.vue'
 import ResultModal from '@/components/ResultModal.vue'
+import PhotoImg from '@/components/PhotoImg.vue'
+import PhotoCredit from '@/components/PhotoCredit.vue'
 import { PARCOURS } from '@/data/parcours'
 import { BASEMAPS } from '@/lib/basemaps'
 import { addOverlay, createMap, el, paperLayer, tileLayer } from '@/lib/olkit'
@@ -43,6 +45,8 @@ const prompt = ref('')
 const tone = ref<'ok' | 'ko' | null>(null)
 const photoCredit = ref('')
 const result = ref<{ score: number; previous?: number } | null>(null)
+/** Étape atteinte dont on affiche la fiche avant de repartir. */
+const detail = ref<Etape | null>(null)
 
 const base = computed(() => (basemaps.state.urls.plan ? 'plan' : 'ortho') as 'plan' | 'ortho')
 const attribution = computed(
@@ -94,6 +98,7 @@ function startGame() {
   const m = map.value
   if (!m) return
   result.value = null
+  detail.value = null
   timers.forEach((t) => window.clearTimeout(t))
   timers = []
   clearOverlays()
@@ -162,7 +167,7 @@ function spawn(target: Etape, i: number, id: number) {
     playSound('ok', prefs.muted)
     label.value = 'Bien rattrapée !'
     tone.value = 'ok'
-    flyOwl(target.p, () => later(step, 250))
+    flyOwl(target.p, () => later(() => (detail.value = target), 250))
   })
   overlays.push(addOverlay(m, arrow, target.p, { stopEvent: true }))
 
@@ -209,6 +214,11 @@ function spawn(target: Etape, i: number, id: number) {
     loseLife('Trop lent ! La chouette s’impatiente')
     later(() => (lives.value <= 0 ? endGame() : step()), 1200)
   }, duration * 1000)
+}
+
+function nextStep() {
+  detail.value = null
+  step()
 }
 
 function loseLife(message: string) {
@@ -304,6 +314,53 @@ onBeforeUnmount(() => {
       montre le lieu où elle t’attend. Les pigeons, on ne les touche pas.
     </p>
   </GameShell>
+  <UModal
+    v-if="detail"
+    :open="true"
+    :dismissible="false"
+    :close="false"
+    :title="detail.nom"
+    :ui="{
+      content: 'sm:max-w-lg md:max-w-5xl max-h-[calc(100dvh-2rem)]',
+      header: 'hidden',
+      body: 'p-4 sm:p-6',
+    }"
+  >
+    <template #body>
+      <div
+        class="grid items-center gap-4 md:grid-cols-[1.25fr_1fr] md:gap-7"
+        data-testid="etape-detail"
+      >
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <PhotoImg
+            :photo="detail"
+            icon="owl"
+            :alt="detail.nom"
+            class="photo-contain h-[clamp(150px,32dvh,260px)] rounded-2xl md:h-[min(62dvh,560px)]"
+          />
+          <PhotoCredit :photo="detail" />
+        </div>
+        <div class="flex min-w-0 flex-col gap-3 md:gap-4">
+          <p class="text-xs font-extrabold tracking-widest text-cassis uppercase">
+            Étape {{ done }} sur {{ STEPS }} · +{{ scores.at(-1) }} pts
+          </p>
+          <h2 class="font-display text-[26px] leading-tight font-extrabold md:text-[32px]">
+            {{ detail.nom }}
+          </h2>
+          <p class="text-[15.5px] leading-relaxed md:text-[17px]">{{ detail.txt }}</p>
+          <UButton
+            size="xl"
+            block
+            class="font-extrabold"
+            data-testid="etape-next"
+            @click="nextStep"
+          >
+            {{ done >= STEPS ? 'Ramener la chouette' : 'Étape suivante' }}
+          </UButton>
+        </div>
+      </div>
+    </template>
+  </UModal>
   <ResultModal
     v-if="result"
     title="Sauve la chouette"

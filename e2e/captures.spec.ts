@@ -42,7 +42,14 @@ test('captures des écrans clés', async ({ page }, info) => {
   await page.goto('/?e2e#/chouette')
   for (let i = 0; i < 3; i++) {
     await expect(page.getByTestId('arrow')).toBeVisible({ timeout: 6000 })
-    if (i < 2) await page.getByTestId('arrow').dispatchEvent('pointerdown')
+    if (i === 2) break
+    await page.getByTestId('arrow').dispatchEvent('pointerdown')
+    if (i === 0) {
+      await expect(page.getByTestId('etape-detail')).toBeVisible({ timeout: 4000 })
+      await page.waitForTimeout(400)
+      await shot('06-chouette-etape')
+    }
+    await page.getByTestId('etape-next').click()
   }
   await page.waitForTimeout(300)
   await shot('05-chouette')
