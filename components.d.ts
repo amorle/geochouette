@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     GameShell: typeof import('./src/components/GameShell.vue')['default']
+    LegoIntro: typeof import('./src/components/LegoIntro.vue')['default']
     MustardPot: typeof import('./src/components/MustardPot.vue')['default']
     PhotoCredit: typeof import('./src/components/PhotoCredit.vue')['default']
     PhotoImg: typeof import('./src/components/PhotoImg.vue')['default']

@@ -507,3 +507,22 @@ body {
     transition: none !important;
   }
 }
+
+/* Intro : le rond du logo Atol CD monté en mur de briques LEGO (LegoIntro.vue) */
+.lego-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #f7f5ef;
+  cursor: pointer;
+  transition: opacity 0.45s;
+}
+.lego-sortie {
+  opacity: 0;
+  pointer-events: none;
+}
+.lego-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
