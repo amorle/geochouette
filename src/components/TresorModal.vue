@@ -46,8 +46,7 @@ defineEmits<{ next: [] }>()
             :photo="tresor"
             :icon="tresor.ico"
             :alt="mode === 'intro' ? 'Photo du lieu à retrouver' : tresor.nom"
-            class="h-[clamp(150px,32dvh,260px)] rounded-2xl md:h-[min(62dvh,560px)]"
-            :class="mode === 'legend' ? 'h-[clamp(120px,24dvh,200px)]' : ''"
+            class="photo-contain h-[clamp(150px,32dvh,260px)] rounded-2xl md:h-[min(62dvh,560px)]"
           />
           <PhotoCredit :photo="tresor" />
         </div>

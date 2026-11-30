@@ -88,6 +88,10 @@ body {
     object-fit: cover;
     display: block;
   }
+  /* Photo entière, sans recadrage (fiches) */
+  .photo-contain img {
+    object-fit: contain;
+  }
   .photo-fallback {
     position: absolute;
     inset: 0;
