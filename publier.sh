@@ -8,13 +8,33 @@ REPO="${REPO:-geochouette}"
 
 gh auth status >/dev/null || { echo "Connecte-toi d'abord : gh auth login"; exit 1; }
 
+# gh doit être connecté avec le compte propriétaire du dépôt (gh peut gérer plusieurs comptes).
+GH_USER="$(gh api user --jq .login)"
+if [ "$GH_USER" != "$OWNER" ]; then
+  echo "gh est connecté en tant que « $GH_USER », pas « $OWNER »."
+  echo "Bascule de compte : gh auth switch -u $OWNER   (ou gh auth login pour l'ajouter)"
+  exit 1
+fi
+
+# Push avec le seul jeton de gh : ignore les identifiants GitHub déjà enregistrés
+# (trousseau macOS, autre compte), qui provoquent sinon un « Permission denied … 403 ».
+push_main() {
+  git -c credential.helper= -c "credential.helper=!gh auth git-credential" push -u origin main
+}
+
 if gh repo view "$OWNER/$REPO" >/dev/null 2>&1; then
   echo "Le dépôt $OWNER/$REPO existe déjà : simple push."
-  git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://github.com/$OWNER/$REPO.git"
-  git push -u origin main
+  if git remote get-url origin >/dev/null 2>&1; then
+    git remote set-url origin "https://github.com/$OWNER/$REPO.git"
+  else
+    git remote add origin "https://github.com/$OWNER/$REPO.git"
+  fi
+  push_main
 else
-  gh repo create "$OWNER/$REPO" --private --source=. --remote=origin --push \
+  # gh crée le dépôt et ajoute le remote origin (HTTPS) ; le push passe par push_main.
+  gh repo create "$OWNER/$REPO" --private --source=. --remote=origin \
     --description "GéoChouette : jeux cartographiques autour des légendes de Dijon (GeoDataDays 2027, Atol CD)"
+  push_main
 fi
 
 echo "Activation de GitHub Pages (source : GitHub Actions)…"
