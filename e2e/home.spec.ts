@@ -18,3 +18,14 @@ test.describe('sans fonds IGN', () => {
     await expect(page.getByTestId('tresor-intro')).toBeVisible()
   })
 })
+
+test.describe('mode sombre du système', () => {
+  test.use({ colorScheme: 'dark' })
+
+  test('les fiches restent en thème clair', async ({ page }) => {
+    await page.goto('/?e2e#/nez')
+    await expect(page.getByTestId('tresor-intro')).toBeVisible()
+    await expect(page.locator('html')).not.toHaveClass(/dark/)
+    await page.screenshot({ path: 'captures/mobile-sombre-nez.png' })
+  })
+})

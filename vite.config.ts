@@ -11,8 +11,14 @@ export default defineConfig({
   plugins: [
     vue(),
     ui({
+      // Thème clair uniquement : le mode sombre du système rendait les fiches illisibles.
+      colorMode: false,
       ui: {
         colors: { primary: 'moutarde', neutral: 'slate' },
+        // Texte blanc sur moutarde : contraste ~2:1. L'encre donne ~9:1 (WCAG AA).
+        button: {
+          compoundVariants: [{ color: 'primary', variant: 'solid', class: 'text-ink' }],
+        },
       },
     }),
   ],
