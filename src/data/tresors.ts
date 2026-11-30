@@ -1,0 +1,145 @@
+import { LL } from '@/lib/geo'
+import type { Tresor } from '@/types'
+
+/**
+ * Lieux à retrouver dans « Ça monte au nez ! ».
+ * Coordonnées relevées sur des sources touristiques et patrimoniales (à recaler sur l'orthophoto si besoin).
+ * Crédits photo vérifiés sur Wikimedia Commons (novembre 2026).
+ */
+export const TRESORS: Tresor[] = [
+  {
+    id: 'chouette',
+    photo: 'La Chouette ("The Owl") at Notre Dame de Dijon.JPG',
+    credit: 'Jellopi, domaine public',
+    facts: [
+      "Elle est sculptée sur un contrefort d'une chapelle de Notre-Dame, dans la rue qui porte son nom.",
+      'En 2001, elle a été abîmée à coups de marteau, puis restaurée.',
+      'Elle a donné son nom au parcours de la chouette : 22 étapes dans le centre historique, balisées par des flèches de bronze au sol.',
+    ],
+    nom: 'La chouette porte-bonheur',
+    p: LL(47.32278, 5.04175),
+    r: 45,
+    ico: 'owl',
+    txt: "Sculptée sur un contrefort de l'église Notre-Dame, rue de la Chouette, elle a été polie par des générations de mains. La tradition : la caresser de la main gauche en faisant un vœu.",
+  },
+  {
+    id: 'jacquemart',
+    photo: 'Dijon - Notre-Dame - Jacquemart 3.JPG',
+    credit: 'Christophe.Finot, CC BY-SA 2.5',
+    facts: [
+      'Il faisait partie du butin rapporté de Flandre après la bataille de Roosebeke, en 1382.',
+      'Il est perché sur un campanile au sommet de la façade de Notre-Dame.',
+      "Sa famille s'est agrandie au fil des siècles : d'abord sa femme Jacqueline, puis leurs deux enfants, qui sonnent les quarts d'heure.",
+    ],
+    nom: 'Le Jacquemart',
+    p: LL(47.32252, 5.04128),
+    r: 45,
+    ico: 'bell',
+    txt: "Cet automate sonneur a été rapporté de Courtrai par le duc Philippe le Hardi en 1382, puis hissé sur Notre-Dame. Les Dijonnais l'ont trouvé bien seul : ils lui ont ajouté une femme, Jacqueline, puis deux enfants, Jacquelinet et Jacquelinette.",
+  },
+  {
+    id: 'maille',
+    photo: 'Moutarde de Dijon.JPG',
+    credit: 'Arnaud 25, CC BY-SA 3.0',
+    facts: [
+      "Une grande partie des graines de moutarde utilisées aujourd'hui vient du Canada.",
+      'On y sert encore la moutarde à la pompe, comme de la bière à la pression.',
+      "La boutique se trouve au cœur de la rue de la Liberté, l'artère piétonne qui relie la place Darcy au palais des ducs.",
+    ],
+    nom: 'Le temple de la moutarde',
+    p: LL(47.3224, 5.03681),
+    r: 45,
+    ico: 'pot',
+    txt: "La boutique Maille de la rue de la Liberté est ouverte depuis 1845, avec ses moutardes servies à la pompe. Le piège : « moutarde de Dijon » désigne une recette, pas une origine. Elle peut être fabriquée n'importe où.",
+  },
+  {
+    id: 'bareuzai',
+    photo: 'Dijon - Place François Rude - 4.jpg',
+    credit: 'Benjamin Smith, CC BY-SA 4.0',
+    facts: [
+      'La place a été aménagée au début du XXe siècle en hommage au sculpteur dijonnais François Rude, né à quelques pas.',
+      'La fontaine est alimentée par le Suzon, la petite rivière qui traverse Dijon en souterrain.',
+      "Lors de certaines fêtes de la vigne, elle a servi du vin au lieu de l'eau.",
+    ],
+    nom: 'Le Bareuzai',
+    p: LL(47.32223, 5.03905),
+    r: 40,
+    ico: 'grape',
+    txt: 'Ce vigneron de bronze foule le raisin au-dessus de la fontaine de la place François-Rude. Son surnom viendrait des « bas rosés », les jambes teintées par le jus de raisin.',
+  },
+  {
+    id: 'tour',
+    photo: 'Dijon - Tour Philippe le Bon.JPG',
+    credit: 'Christophe.Finot, CC BY-SA 2.5',
+    facts: [
+      "Elle doit son nom au duc Philippe le Bon, qui l'a fait élever au milieu du XVe siècle.",
+      "On peut y monter lors de visites accompagnées organisées par l'office de tourisme.",
+      "Par beau temps, la vue s'étend sur les toits de tuiles vernissées et jusqu'aux collines de la côte.",
+    ],
+    nom: 'La tour Philippe le Bon',
+    p: LL(47.32205, 5.04148),
+    r: 40,
+    ico: 'tower',
+    txt: "46 mètres de haut, bâtie entre 1450 et 1460 au palais des ducs. De 1783 à 1940, elle a servi d'observatoire astronomique.",
+  },
+  {
+    id: 'ours',
+    photo: 'Ours - Pompon - Dijon.JPG',
+    credit: 'PRA, CC BY-SA 3.0',
+    facts: [
+      "François Pompon a longtemps travaillé dans l'atelier de Rodin avant de devenir célèbre.",
+      "Il ne connaît le succès qu'à 67 ans, quand son Ours blanc est exposé au Salon d'automne de 1922.",
+      "Ses formes lisses et simplifiées en ont fait une icône de l'art animalier.",
+    ],
+    nom: "L'ours de Pompon",
+    p: LL(47.32418, 5.03293),
+    r: 60,
+    ico: 'bear',
+    txt: "L'ours blanc du jardin Darcy rend hommage au sculpteur François Pompon, né à Saulieu, en Côte-d'Or. La version la plus célèbre de son ours est au musée d'Orsay.",
+  },
+  {
+    id: 'lac',
+    photo: 'Dijon - Lac Kir 03.jpg',
+    credit: 'Christophe.Finot, CC BY-SA 2.5',
+    facts: [
+      "Les eaux de l'Ouche y sont retenues par un barrage.",
+      'Le chemin qui longe le lac reprend une ancienne voie ferrée, la ligne Dijon-Épinac.',
+      'Sa base de loisirs, « Dijon Plage », accueille baigneurs, pêcheurs et promeneurs.',
+    ],
+    nom: 'Le lac du chanoine Kir',
+    p: LL(47.3262, 5.003),
+    r: 350,
+    ico: 'wave',
+    txt: "Lac artificiel inauguré en 1964 et baptisé en l'honneur du chanoine Félix Kir, maire de Dijon de 1945 à 1968. Il a aussi donné son nom au kir : vin blanc et crème de cassis.",
+  },
+  {
+    id: 'halles',
+    photo: 'Dijon - Halles 2.JPG',
+    credit: 'Christophe.Finot, CC BY-SA 2.5',
+    facts: [
+      'Elles sont inscrites aux monuments historiques depuis 1975.',
+      "Le marché s'y tient le mardi, le jeudi et le vendredi matin, et toute la journée le samedi.",
+      "C'est le grand rendez-vous des produits bourguignons : fromages, escargots, pain d'épices, moutarde.",
+    ],
+    nom: 'Les Halles',
+    p: LL(47.3237, 5.03979),
+    r: 45,
+    ico: 'roof',
+    txt: "Le marché couvert de fer et de verre a été construit à partir de 1868. On l'attribue souvent à Gustave Eiffel, né à Dijon, mais la base Mérimée cite un autre maître d'œuvre, Ballard.",
+  },
+  {
+    id: 'puits',
+    photo: 'Well of Moses, Champmol, 2010.JPG',
+    credit: 'Cancre, CC BY-SA 3.0',
+    facts: [
+      "Six prophètes l'entourent : Moïse, David, Jérémie, Zacharie, Daniel et Isaïe.",
+      'Il servait de socle à un grand calvaire dressé au milieu du puits du cloître ; le calvaire a disparu.',
+      "Claus Sluter l'a sculpté avec son neveu Claus de Werve, et le peintre Jean Malouel en a fait la polychromie.",
+    ],
+    nom: 'Le puits de Moïse',
+    p: LL(47.3211, 5.0169),
+    r: 70,
+    ico: 'well',
+    txt: "Chef-d'œuvre du sculpteur Claus Sluter, réalisé vers 1395-1405 pour la chartreuse de Champmol, nécropole des ducs. Il se trouve aujourd'hui dans l'enceinte d'un hôpital.",
+  },
+]
