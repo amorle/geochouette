@@ -175,3 +175,86 @@ export function toitsAPots(adj: readonly number[][], depuis: number, buts: reado
     aller[j]! > 0 && retour[j]! > 0 && aller[j]! + retour[j]! === min + 1 ? [j] : [],
   )
 }
+
+/** Altitude (m) de la chouette en vol : de la hauteur du départ à celle de l'arrivée, plus un arc. */
+export const hauteurVol = (ha: number, hb: number, dist: number, k: number): number =>
+  ha + (hb - ha) * k + Math.sin(Math.PI * k) * Math.max(6, dist * 0.4)
+
+/** Un pigeon qui tourne en rond au-dessus des toits : centre, rayon (m), altitude (m), vitesse (rad/s), angle de départ. */
+export interface Pigeon {
+  c: Coordinate
+  r: number
+  z: number
+  w: number
+  a: number
+}
+
+/** Distance (m) en deçà de laquelle un pigeon percute la chouette, à l'horizontale et en altitude. */
+export const RAYON_PIGEON = 8
+
+/** Position [x, y] (EPSG:3857) d'un pigeon au temps t (s). */
+export function pigeonEn(p: Pigeon, t: number): Coordinate {
+  const a = p.a + p.w * t
+  return [p.c[0]! + p.r * M * Math.cos(a), p.c[1]! + p.r * M * Math.sin(a)]
+}
+
+/** La chouette, en `pos` à l'altitude z, percute-t-elle le pigeon au temps t ? */
+export function touche(p: Pigeon, t: number, pos: Coordinate, z: number): boolean {
+  const [x, y] = pigeonEn(p, t)
+  return Math.hypot(x! - pos[0]!, y! - pos[1]!) / M < RAYON_PIGEON && Math.abs(z - p.z) < 6
+}
+
+/**
+ * Pigeons d'une étape : un ou deux, qui tournent autour du milieu de sauts du plus court chemin
+ * (vers le tiers et les deux tiers), à la hauteur où la chouette y passe ; ils coupent la route
+ * deux fois par tour.
+ */
+export function pigeons(
+  toits: readonly Toit[],
+  depuis: number,
+  chemin: readonly number[],
+  hasard: () => number = Math.random,
+): Pigeon[] {
+  const route = [depuis, ...chemin]
+  const sauts = chemin.length
+  const choisis = [...new Set([Math.floor(sauts / 3), Math.floor((2 * sauts) / 3)])]
+  return choisis
+    .filter((k) => k < sauts)
+    .map((k) => {
+      const [ta, tb] = [toits[route[k]!]!, toits[route[k + 1]!]!]
+      const [a, b] = [pointInterieur(ta), pointInterieur(tb)]
+      const dist = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) / M
+      return {
+        c: [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2],
+        r: 8 + hasard() * 6,
+        z: hauteurVol(ta.h, tb.h, dist, 0.5) - 1,
+        w: (hasard() < 0.5 ? -1 : 1) * (0.7 + hasard() * 0.3),
+        a: hasard() * 2 * Math.PI,
+      }
+    })
+}
+
+/** Durée d'un saut (s). */
+export const DUREE_SAUT = 0.7
+
+/**
+ * Avancement (0 à 1) du saut de `de` à `vers` (hauteurs ha, hb) où la chouette percute un pigeon,
+ * pour un saut qui part au temps t (s) ; -1 si elle passe sans encombre.
+ */
+export function collision(
+  volee: readonly Pigeon[],
+  t: number,
+  de: Coordinate,
+  vers: Coordinate,
+  ha: number,
+  hb: number,
+): number {
+  const dist = Math.hypot(vers[0]! - de[0]!, vers[1]! - de[1]!) / M
+  for (let n = 1; n <= 30; n++) {
+    const k = n / 30
+    const pos = [de[0]! + (vers[0]! - de[0]!) * k, de[1]! + (vers[1]! - de[1]!) * k]
+    const z = hauteurVol(ha, hb, dist, k)
+    if (volee.some((p) => touche(p, t + k * DUREE_SAUT, pos, z))) return k
+  }
+  return -1
+}

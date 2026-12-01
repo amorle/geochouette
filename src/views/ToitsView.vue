@@ -6,7 +6,6 @@ import type Overlay from 'ol/Overlay'
 import Layer from 'ol/layer/Layer'
 import PinchRotate from 'ol/interaction/PinchRotate'
 import AnimatedCanvas from 'ol-ext/overlay/AnimatedCanvas'
-import Bird from 'ol-ext/particule/Bird'
 import ParticuleBase from 'ol-ext/particule/Base'
 import type { FrameState } from 'ol/Map'
 import type { Coordinate } from 'ol/coordinate'
@@ -16,7 +15,7 @@ import { PARCOURS } from '@/data/parcours'
 import toitsJson from '@/data/toits.json'
 import { BASEMAPS } from '@/lib/basemaps'
 import { addOverlay, createMap, el, paperLayer, tileLayer } from '@/lib/olkit'
-import { ARROW_HTML, OWL_SVG, iconSvg } from '@/lib/icons'
+import { ARROW_HTML, OWL_SVG, PIGEON_SVG, iconSvg } from '@/lib/icons'
 import { photoSources } from '@/lib/photos'
 import { finalScore } from '@/lib/scoring'
 import { shuffle } from '@/lib/random'
@@ -26,6 +25,10 @@ import {
   POTS_PAR_ETAPE,
   chargerToits,
   cheminMin,
+  collision,
+  hauteurVol,
+  pigeonEn,
+  pigeons,
   ecart,
   graphe,
   pointInterieur,
@@ -34,6 +37,7 @@ import {
   toitLePlusProche,
   toitsAPots,
   toitsBut,
+  type Pigeon,
 } from '@/lib/toits'
 import {
   INCLINAISON,
@@ -86,7 +90,7 @@ let locked = true
 let adj: number[][] = []
 let tuiles: CanvasPattern | null = null
 let echelleTuiles = 1
-/** Nuages et oiseaux d'ol-ext, qui dérivent au-dessus de la ville. */
+/** Nuages animés par ol-ext, qui dérivent au-dessus de la ville. */
 let ciel: AnimatedCanvas[] = []
 /**
  * Nuage pour l'animation d'ol-ext : boules cotonneuses opaques, et leur ombre portée au sol plus
@@ -136,6 +140,11 @@ class Nuage extends ParticuleBase {
 }
 /** Vent du sud-ouest (direction vers laquelle il souffle, sur la carte). */
 const VENT = Math.PI / 4
+/** Pigeons de l'étape (obstacles) : modèle, élément affiché, dernière abscisse à l'écran. */
+let volee: { p: Pigeon; el: Overlay; x: number }[] = []
+let debutEtape = 0
+let anim = 0
+const temps = () => (performance.now() - debutEtape) / 1000
 /** Rotation de la vue, pour la boussole. */
 const cap = ref(0)
 
@@ -354,6 +363,21 @@ function rendu(fs: FrameState): HTMLElement {
     dessines.push({ i, polys })
   }
 
+  // Ronde des pigeons, en pointillés à leur altitude : mieux vaut ne pas la traverser au mauvais moment.
+  ctx.setLineDash([6, 6])
+  ctx.lineWidth = 2
+  ctx.strokeStyle = 'rgb(75 85 99 / .55)'
+  for (const { p } of volee) {
+    const pts: number[] = []
+    for (let k = 0; k <= 40; k++) {
+      const a = (k / 40) * 2 * Math.PI
+      pts.push(...haut(p.c[0]! + p.r * M * Math.cos(a), p.c[1]! + p.r * M * Math.sin(a), p.z))
+    }
+    chemin(ctx, pts)
+    ctx.stroke()
+  }
+  ctx.setLineDash([])
+
   // Faisceau lumineux au-dessus de l'étape à rejoindre.
   const et = ETAPES[etape.value]
   let sommet: [number, number] | null = null
@@ -381,12 +405,13 @@ function rendu(fs: FrameState): HTMLElement {
     ]
     const dist = Math.hypot(vol.vers[0]! - vol.de[0]!, vol.vers[1]! - vol.de[1]!) / M
     z = vol.ha + (vol.hb - vol.ha) * k
+    const zVol = hauteurVol(vol.ha, vol.hb, dist, k)
     const [sx, sy] = haut(pos[0]!, pos[1]!, z)
     ctx.fillStyle = 'rgb(20 10 30 / .3)'
     ctx.beginPath()
     ctx.ellipse(sx, sy, 3 * cam.ppm, 1.2 * cam.ppm, 0, 0, 7)
     ctx.fill()
-    z += Math.sin(Math.PI * k) * Math.max(6, dist * 0.4)
+    z = zVol
   }
   const inv = fs.pixelToCoordinateTransform as number[]
   const versCarte = ([x, y]: [number, number]): Coordinate => [
@@ -426,7 +451,6 @@ function buildMap() {
   }
   if (!reduit()) {
     ciel = [
-      new AnimatedCanvas({ className: 'toits-ciel', particule: Bird, density: 0.003, speed: 2.5 }),
       new AnimatedCanvas({ className: 'toits-ciel', particule: Nuage, density: 0.08, speed: 0.6 }),
     ]
     ciel.forEach((o) => m.addOverlay(o))
@@ -514,7 +538,9 @@ function commencerEtape() {
   sauts.value = 0
   ramasses.value = 0
   buts = new Set(toitsBut(TOITS, e.p))
-  minimum.value = cheminMin(TOITS, toit.value, e.p)?.length ?? 0
+  const route = cheminMin(TOITS, toit.value, e.p) ?? []
+  minimum.value = route.length
+  lacherPigeons(route)
   pots = new Set(shuffle(toitsAPots(adj, toit.value, [...buts])).slice(0, POTS_PAR_ETAPE))
   poses = pots.size
   tone.value = null
@@ -577,10 +603,23 @@ function voler(vers: Coordinate, i: number, fin: () => void) {
   const dur = reduit() ? 1 : 700
   const t0 = performance.now()
   vol = { de: owlPos, vers, ha: TOITS[toit.value]!.h, hb: TOITS[i]!.h, k: 0 }
+  // Le choc est calculé au départ, sur un saut de durée normale (même animations réduites).
+  let choc = collision(
+    volee.map((v) => v.p),
+    temps(),
+    owlPos,
+    vers,
+    vol.ha,
+    vol.hb,
+  )
   owl?.getElement()?.classList.add('fly')
   const tick = (now: number) => {
     if (!owl || !vol) return
     vol.k = Math.min(1, (now - t0) / dur)
+    if (choc >= 0 && vol.k >= choc) {
+      choc = -1
+      percute()
+    }
     redessiner()
     if (vol.k < 1) return void requestAnimationFrame(tick)
     owl.getElement()?.classList.remove('fly')
@@ -590,6 +629,54 @@ function voler(vers: Coordinate, i: number, fin: () => void) {
     fin()
   }
   requestAnimationFrame(tick)
+}
+
+/** Un pigeon a croisé la chouette : elle perd un pot de moutarde, s'il lui en reste. */
+function percute() {
+  playSound('ko', prefs.muted)
+  shell.value?.flash(false)
+  tone.value = 'ko'
+  const e = owl?.getElement()
+  e?.classList.remove('heurt')
+  requestAnimationFrame(() => e?.classList.add('heurt'))
+  if (ramasses.value > 0) {
+    ramasses.value--
+    label.value = `Un pigeon t’a chipé un pot ! ${ramasses.value}/${poses}`
+  } else label.value = 'Bousculée par un pigeon ! Gare aux pots…'
+}
+
+/** Remplace les pigeons par ceux de la nouvelle étape, qui tournent autour de la `route`. */
+function lacherPigeons(route: number[]) {
+  const m = map.value
+  if (!m) return
+  volee.forEach((v) => m.removeOverlay(v.el))
+  debutEtape = performance.now()
+  // Animations réduites : les pigeons font du surplace, mais restent des obstacles.
+  volee = pigeons(TOITS, toit.value, route).map((p) => ({
+    p: reduit() ? { ...p, w: 0 } : p,
+    el: addOverlay(m, el('pigeon toits-pigeon', PIGEON_SVG), [0, 0]),
+    x: 0,
+  }))
+  redessiner()
+}
+
+/** Place chaque pigeon à l'écran, à son altitude, et le tourne dans le sens de son vol. */
+function animerPigeons() {
+  anim = requestAnimationFrame(animerPigeons)
+  const m = map.value
+  const size = m?.getSize()
+  const res = m?.getView().getResolution()
+  if (!m || !size || !res) return
+  const cam = camera(size[1]! / 2, M / res)
+  const t = temps()
+  for (const v of volee) {
+    const px = m.getPixelFromCoordinate(pigeonEn(v.p, t))
+    if (!px) continue
+    const ecran = versEcran(cam, px[0]!, px[1]!, v.p.z)
+    v.el.setPosition(m.getCoordinateFromPixel(ecran))
+    v.el.getElement()?.classList.toggle('gauche', ecran[0] < v.x)
+    v.x = ecran[0]
+  }
 }
 
 function etapeAtteinte() {
@@ -629,6 +716,7 @@ onMounted(async () => {
   await basemaps.whenReady()
   buildMap()
   startGame()
+  animerPigeons()
   exposeForE2e({
     state: () => ({ etape: etape.value, sauts: sauts.value, toit: toit.value, locked }),
     /** Chemin le plus court vers l'étape en cours (indices de toits). */
@@ -671,6 +759,8 @@ onBeforeUnmount(() => {
   locked = true
   owl = null
   vol = null
+  cancelAnimationFrame(anim)
+  volee = []
   ciel.forEach((o) => o.setAnimation(false))
   ciel = []
   map.value?.setTarget(undefined)
@@ -693,8 +783,8 @@ onBeforeUnmount(() => {
   >
     <p class="col-span-2 text-center text-[15px] text-balance text-muted md:text-base">
       Touche un <b class="text-ink">toit doré</b> pour y sauter, grappille les
-      <b class="text-ink">pots de moutarde</b> et pose-toi sous le
-      <b class="text-cassis">faisceau</b>.
+      <b class="text-ink">pots de moutarde</b> sans croiser les <b class="text-ink">pigeons</b>, et
+      pose-toi sous le <b class="text-cassis">faisceau</b>.
     </p>
     <div class="col-span-2 flex items-center gap-2">
       <UButton

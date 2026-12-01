@@ -5,15 +5,20 @@ import {
   ETAPES_TOITS,
   M,
   chargerToits,
+  collision,
   cheminMin,
   distances,
   graphe,
+  hauteurVol,
+  pigeonEn,
+  pigeons,
   pointInterieur,
   pointsEtape,
   portee,
   toitLePlusProche,
   toitsAPots,
   toitsBut,
+  touche,
 } from '@/lib/toits'
 
 const carre = (x: number, y: number, c: number, h: number): [number, number[]] => [
@@ -101,5 +106,44 @@ describe('cheminMin', () => {
       depuis = chemin[chemin.length - 1]!
     }
     expect(sansPot).toEqual([])
+  })
+})
+
+describe('pigeons', () => {
+  const toits = chargerToits([
+    [10, [0, 0, 40, 0, 40, 40, 0, 40, 0, 0]],
+    [20, [100, 0, 140, 0, 140, 40, 100, 40, 100, 0]],
+  ])
+
+  it('tournent autour du milieu du saut, à la hauteur de la chouette', () => {
+    const [p, ...autres] = pigeons(toits, 0, [1], () => 0.5)
+    expect(autres).toEqual([])
+    expect(p!.c[0]).toBeCloseTo(70)
+    expect(p!.z).toBeCloseTo(hauteurVol(10, 20, 100 / M, 0.5) - 1)
+    const [x, y] = pigeonEn(p!, 0)
+    expect(Math.hypot(x! - 70, y! - 20) / M).toBeCloseTo(p!.r)
+  })
+
+  it('percutent la chouette qui passe à leur hauteur, pas au-dessus', () => {
+    const [p] = pigeons(toits, 0, [1], () => 0.5)
+    const pos = pigeonEn(p!, 3)
+    expect(touche(p!, 3, pos, p!.z + 2)).toBe(true)
+    expect(touche(p!, 3, pos, p!.z + 10)).toBe(false)
+    expect(touche(p!, 3, [pos[0]! + 10 * M, pos[1]!], p!.z)).toBe(false)
+  })
+
+  it('croisent un saut selon le moment où il part', () => {
+    // Pigeon immobile au milieu du saut, à l’altitude du haut de l’arc.
+    const p = { c: [70, 20], r: 0, z: hauteurVol(10, 20, 100 / M, 0.5), w: 0, a: 0 }
+    const k = collision([p], 0, [20, 20], [120, 20], 10, 20)
+    expect(k).toBeGreaterThan(0.35)
+    expect(k).toBeLessThanOrEqual(0.5)
+    expect(collision([{ ...p, c: [70, 400] }], 0, [20, 20], [120, 20], 10, 20)).toBe(-1)
+  })
+
+  it('volent sur la trajectoire de la chouette : arc au-dessus des deux toits', () => {
+    expect(hauteurVol(10, 20, 30, 0)).toBe(10)
+    expect(hauteurVol(10, 20, 30, 1)).toBeCloseTo(20)
+    expect(hauteurVol(10, 20, 30, 0.5)).toBeCloseTo(27)
   })
 })

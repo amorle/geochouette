@@ -25,7 +25,3 @@ declare module 'ol-ext/particule/Base' {
     update(dt: number): void
   }
 }
-declare module 'ol-ext/particule/Bird' {
-  const Bird: unknown
-  export default Bird
-}

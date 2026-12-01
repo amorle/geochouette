@@ -310,6 +310,24 @@ body {
     transform: scaleY(var(--cos));
     filter: sepia(0.25) saturate(0.7) brightness(1.04);
   }
+  .pigeon.toits-pigeon {
+    width: 46px;
+    height: 35px;
+    pointer-events: none;
+    animation: pigeon-vol 0.25s ease-in-out infinite alternate;
+  }
+  .toits-pigeon.gauche svg {
+    transform: scaleX(-1);
+  }
+  .owl.heurt {
+    animation: owl-heurt 0.45s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pigeon.toits-pigeon,
+    .owl.heurt {
+      animation: none;
+    }
+  }
   .toits-ciel {
     pointer-events: none;
   }
@@ -524,6 +542,21 @@ body {
 @keyframes arrow-countdown {
   to {
     stroke-dashoffset: 283;
+  }
+}
+@keyframes pigeon-vol {
+  to {
+    translate: 0 -4px;
+  }
+}
+@keyframes owl-heurt {
+  25% {
+    rotate: -25deg;
+    translate: -8px 0;
+  }
+  60% {
+    rotate: 15deg;
+    translate: 6px 0;
   }
 }
 @keyframes owl-bob {
