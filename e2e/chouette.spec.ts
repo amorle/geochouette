@@ -7,7 +7,8 @@ test('rattraper la chouette sur tout le parcours', async ({ page }) => {
     await expect(arrow).toBeVisible({ timeout: 6000 })
     await expect(arrow.locator('img')).toHaveCount(1)
     await arrow.dispatchEvent('pointerdown')
-    await expect(page.getByTestId('score')).not.toContainText(' 0 pts')
+    // Le score est une moyenne : il ne bouge pas forcément, mais ne doit plus être nul.
+    await expect(page.getByTestId('score').locator('b')).not.toHaveText('0')
     await expect(page.getByTestId('etape-detail')).toBeVisible({ timeout: 4000 })
     await page.getByTestId('etape-next').click()
   }
