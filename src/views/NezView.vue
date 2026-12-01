@@ -233,6 +233,9 @@ onMounted(async () => {
       const m = map.value
       if (!t || !m) return null
       const q = offsetDegrees(t.p, dLon, dLat)
+      // Le recadrage animé du tour précédent peut laisser la vue zoomée : le point serait hors écran.
+      m.getView().cancelAnimations()
+      m.getView().fit(allExtent(), { padding: shell.value?.padding() })
       m.getView().setCenter(offsetDegrees(t.p, dLon / 2, dLat / 2))
       m.renderSync()
       const px = m.getPixelFromCoordinate(q)
