@@ -29,6 +29,7 @@ import {
   hauteurVol,
   pigeonEn,
   pigeons,
+  pigeonsAEtape,
   ecart,
   graphe,
   pointInterieur,
@@ -604,7 +605,7 @@ function voler(vers: Coordinate, i: number, fin: () => void) {
   const t0 = performance.now()
   vol = { de: owlPos, vers, ha: TOITS[toit.value]!.h, hb: TOITS[i]!.h, k: 0 }
   // Le choc est calculé au départ, sur un saut de durée normale (même animations réduites).
-  let choc = collision(
+  const choc = collision(
     volee.map((v) => v.p),
     temps(),
     owlPos,
@@ -613,17 +614,26 @@ function voler(vers: Coordinate, i: number, fin: () => void) {
     vol.hb,
   )
   owl?.getElement()?.classList.add('fly')
+  /** Instant et avancement du choc : la chouette rebrousse alors chemin sur le même arc. */
+  let rebond: [number, number] | null = null
   const tick = (now: number) => {
     if (!owl || !vol) return
-    vol.k = Math.min(1, (now - t0) / dur)
-    if (choc >= 0 && vol.k >= choc) {
-      choc = -1
-      percute()
+    if (rebond) vol.k = Math.max(0, rebond[1] - (now - rebond[0]) / dur)
+    else vol.k = Math.min(1, (now - t0) / dur)
+    if (choc && !rebond && vol.k >= choc.k) {
+      rebond = [now, vol.k]
+      percute(choc.i)
     }
     redessiner()
-    if (vol.k < 1) return void requestAnimationFrame(tick)
+    if (rebond ? vol.k > 0 : vol.k < 1) return void requestAnimationFrame(tick)
     owl.getElement()?.classList.remove('fly')
     vol = null
+    if (rebond) {
+      // Retour sur le toit de départ : le saut est perdu, rien n'est ramassé.
+      locked = false
+      cadrer(false)
+      return redessiner()
+    }
     owlPos = vers
     toit.value = i
     fin()
@@ -631,8 +641,16 @@ function voler(vers: Coordinate, i: number, fin: () => void) {
   requestAnimationFrame(tick)
 }
 
-/** Un pigeon a croisé la chouette : elle perd un pot de moutarde, s'il lui en reste. */
-function percute() {
+/**
+ * Le pigeon i a croisé la chouette : il la renvoie sur son toit (saut perdu), lui chipe un pot
+ * s'il lui en reste, puis s'envole pour de bon (un pigeon ne frappe qu'une fois).
+ */
+function percute(i: number) {
+  const [v] = volee.splice(i, 1)
+  if (v) {
+    v.el.getElement()?.classList.add('flee')
+    later(() => map.value?.removeOverlay(v.el), 700)
+  }
   playSound('ko', prefs.muted)
   shell.value?.flash(false)
   tone.value = 'ko'
@@ -641,8 +659,8 @@ function percute() {
   requestAnimationFrame(() => e?.classList.add('heurt'))
   if (ramasses.value > 0) {
     ramasses.value--
-    label.value = `Un pigeon t’a chipé un pot ! ${ramasses.value}/${poses}`
-  } else label.value = 'Bousculée par un pigeon ! Gare aux pots…'
+    label.value = `Un pigeon t’a renvoyée et chipé un pot ! ${ramasses.value}/${poses}`
+  } else label.value = 'Un pigeon t’a renvoyée sur ton toit : saut perdu !'
 }
 
 /** Remplace les pigeons par ceux de la nouvelle étape, qui tournent autour de la `route`. */
@@ -652,7 +670,7 @@ function lacherPigeons(route: number[]) {
   volee.forEach((v) => m.removeOverlay(v.el))
   debutEtape = performance.now()
   // Animations réduites : les pigeons font du surplace, mais restent des obstacles.
-  volee = pigeons(TOITS, toit.value, route).map((p) => ({
+  volee = pigeons(TOITS, toit.value, route, pigeonsAEtape(etape.value)).map((p) => ({
     p: reduit() ? { ...p, w: 0 } : p,
     el: addOverlay(m, el('pigeon toits-pigeon', PIGEON_SVG), [0, 0]),
     x: 0,
@@ -783,8 +801,8 @@ onBeforeUnmount(() => {
   >
     <p class="col-span-2 text-center text-[15px] text-balance text-muted md:text-base">
       Touche un <b class="text-ink">toit doré</b> pour y sauter, grappille les
-      <b class="text-ink">pots de moutarde</b> sans croiser les <b class="text-ink">pigeons</b>, et
-      pose-toi sous le <b class="text-cassis">faisceau</b>.
+      <b class="text-ink">pots de moutarde</b> en évitant les <b class="text-ink">pigeons</b> qui te
+      renvoient d’où tu viens, et pose-toi sous le <b class="text-cassis">faisceau</b>.
     </p>
     <div class="col-span-2 flex items-center gap-2">
       <UButton

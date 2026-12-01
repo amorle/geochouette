@@ -204,20 +204,28 @@ export function touche(p: Pigeon, t: number, pos: Coordinate, z: number): boolea
   return Math.hypot(x! - pos[0]!, y! - pos[1]!) / M < RAYON_PIGEON && Math.abs(z - p.z) < 6
 }
 
+/** Pigeons lâchés à l'étape e (0 pour la première) : aucun pour s'échauffer, puis un, puis deux. */
+export const pigeonsAEtape = (e: number): number => Math.min(2, e)
+
 /**
- * Pigeons d'une étape : un ou deux, qui tournent autour du milieu de sauts du plus court chemin
- * (vers le tiers et les deux tiers), à la hauteur où la chouette y passe ; ils coupent la route
- * deux fois par tour.
+ * Pigeons d'une étape (`nombre` au plus), qui tournent autour du milieu de sauts du plus court
+ * chemin répartis le long de la route, à la hauteur où la chouette y passe ; ils coupent la
+ * route deux fois par tour.
  */
 export function pigeons(
   toits: readonly Toit[],
   depuis: number,
   chemin: readonly number[],
+  nombre = 2,
   hasard: () => number = Math.random,
 ): Pigeon[] {
   const route = [depuis, ...chemin]
   const sauts = chemin.length
-  const choisis = [...new Set([Math.floor(sauts / 3), Math.floor((2 * sauts) / 3)])]
+  const choisis = [
+    ...new Set(
+      Array.from({ length: nombre }, (_, j) => Math.floor((sauts * (j + 1)) / (nombre + 1))),
+    ),
+  ]
   return choisis
     .filter((k) => k < sauts)
     .map((k) => {
@@ -238,8 +246,8 @@ export function pigeons(
 export const DUREE_SAUT = 0.7
 
 /**
- * Avancement (0 à 1) du saut de `de` à `vers` (hauteurs ha, hb) où la chouette percute un pigeon,
- * pour un saut qui part au temps t (s) ; -1 si elle passe sans encombre.
+ * Avancement k (0 à 1) du saut de `de` à `vers` (hauteurs ha, hb) où la chouette percute un pigeon,
+ * et indice i de ce pigeon, pour un saut qui part au temps t (s) ; null si elle passe sans encombre.
  */
 export function collision(
   volee: readonly Pigeon[],
@@ -248,13 +256,14 @@ export function collision(
   vers: Coordinate,
   ha: number,
   hb: number,
-): number {
+): { k: number; i: number } | null {
   const dist = Math.hypot(vers[0]! - de[0]!, vers[1]! - de[1]!) / M
   for (let n = 1; n <= 30; n++) {
     const k = n / 30
     const pos = [de[0]! + (vers[0]! - de[0]!) * k, de[1]! + (vers[1]! - de[1]!) * k]
     const z = hauteurVol(ha, hb, dist, k)
-    if (volee.some((p) => touche(p, t + k * DUREE_SAUT, pos, z))) return k
+    const i = volee.findIndex((p) => touche(p, t + k * DUREE_SAUT, pos, z))
+    if (i >= 0) return { k, i }
   }
-  return -1
+  return null
 }

@@ -12,6 +12,7 @@ import {
   hauteurVol,
   pigeonEn,
   pigeons,
+  pigeonsAEtape,
   pointInterieur,
   pointsEtape,
   portee,
@@ -109,6 +110,9 @@ describe('cheminMin', () => {
   })
 })
 
+/** Six toits carrés de 40 alignés tous les 100 : centres en 20, 120… 520. */
+const TOITS_LIGNE = chargerToits([0, 1, 2, 3, 4, 5].map((k) => carre(100 * k, 0, 40, 10)))
+
 describe('pigeons', () => {
   const toits = chargerToits([
     [10, [0, 0, 40, 0, 40, 40, 0, 40, 0, 0]],
@@ -116,7 +120,7 @@ describe('pigeons', () => {
   ])
 
   it('tournent autour du milieu du saut, à la hauteur de la chouette', () => {
-    const [p, ...autres] = pigeons(toits, 0, [1], () => 0.5)
+    const [p, ...autres] = pigeons(toits, 0, [1], 2, () => 0.5)
     expect(autres).toEqual([])
     expect(p!.c[0]).toBeCloseTo(70)
     expect(p!.z).toBeCloseTo(hauteurVol(10, 20, 100 / M, 0.5) - 1)
@@ -125,7 +129,7 @@ describe('pigeons', () => {
   })
 
   it('percutent la chouette qui passe à leur hauteur, pas au-dessus', () => {
-    const [p] = pigeons(toits, 0, [1], () => 0.5)
+    const [p] = pigeons(toits, 0, [1], 2, () => 0.5)
     const pos = pigeonEn(p!, 3)
     expect(touche(p!, 3, pos, p!.z + 2)).toBe(true)
     expect(touche(p!, 3, pos, p!.z + 10)).toBe(false)
@@ -135,10 +139,21 @@ describe('pigeons', () => {
   it('croisent un saut selon le moment où il part', () => {
     // Pigeon immobile au milieu du saut, à l’altitude du haut de l’arc.
     const p = { c: [70, 20], r: 0, z: hauteurVol(10, 20, 100 / M, 0.5), w: 0, a: 0 }
-    const k = collision([p], 0, [20, 20], [120, 20], 10, 20)
-    expect(k).toBeGreaterThan(0.35)
-    expect(k).toBeLessThanOrEqual(0.5)
-    expect(collision([{ ...p, c: [70, 400] }], 0, [20, 20], [120, 20], 10, 20)).toBe(-1)
+    const loin = { ...p, c: [70, 400] }
+    const choc = collision([loin, p], 0, [20, 20], [120, 20], 10, 20)
+    expect(choc!.i).toBe(1)
+    expect(choc!.k).toBeGreaterThan(0.35)
+    expect(choc!.k).toBeLessThanOrEqual(0.5)
+    expect(collision([loin], 0, [20, 20], [120, 20], 10, 20)).toBeNull()
+  })
+
+  it('arrivent peu à peu : aucun à la première étape, puis un, puis deux répartis sur la route', () => {
+    expect([0, 1, 2, 4].map(pigeonsAEtape)).toEqual([0, 1, 2, 2])
+    expect(pigeons(toits, 0, [1], 0)).toEqual([])
+    const route = TOITS_LIGNE.map((_, i) => i).slice(1)
+    const centres = pigeons(TOITS_LIGNE, 0, route, 2, () => 0.5).map((p) => p.c[0])
+    expect(centres).toEqual([170, 370])
+    expect(pigeons(TOITS_LIGNE, 0, route, 1, () => 0.5).map((p) => p.c[0])).toEqual([270])
   })
 
   it('volent sur la trajectoire de la chouette : arc au-dessus des deux toits', () => {

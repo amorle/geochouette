@@ -15,13 +15,23 @@ test('sauter de toit en toit du jardin Darcy à Notre-Dame', async ({ page }) =>
     await expect
       .poll(() => page.evaluate(() => window.__jcd.state()), { timeout: 10_000 })
       .toMatchObject({ etape, locked: false })
-    const chemin = await page.evaluate(() => window.__jcd.chemin())
-    expect(chemin).not.toBeNull()
-    for (const [k, i] of chemin!.entries()) {
-      const px = await page.evaluate((t) => window.__jcd.pixelDuToit(t), i)
+    // Un pigeon peut renvoyer la chouette d'où elle vient : on vise le prochain toit du plus
+    // court chemin depuis là où elle est, jusqu'à l'étape suivante (chaque pigeon ne frappe qu'une fois).
+    for (let essai = 0; ; essai++) {
+      expect(essai).toBeLessThan(30)
+      const chemin = await page.evaluate(() => window.__jcd.chemin())
+      expect(chemin?.length).toBeGreaterThan(0)
+      const px = await page.evaluate((t) => window.__jcd.pixelDuToit(t), chemin![0]!)
       await page.mouse.click(px![0]!, px![1]!)
-      if (k < chemin!.length - 1)
-        await expect.poll(() => page.evaluate(() => window.__jcd.state().locked)).toBe(false)
+      let suivante = false
+      await expect
+        .poll(async () => {
+          const s = await page.evaluate(() => window.__jcd.state())
+          suivante = s.etape !== etape
+          return suivante || !s.locked
+        })
+        .toBe(true)
+      if (suivante) break
     }
   }
   await expect(page.getByTestId('result')).toBeVisible({ timeout: 8000 })
