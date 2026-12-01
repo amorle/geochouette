@@ -37,23 +37,23 @@ npm ci
 npm run dev          # http://localhost:5173
 ```
 
-| Commande                                  | Rôle                                                                                |
-| ----------------------------------------- | ----------------------------------------------------------------------------------- |
-| `npm run dev`                             | Serveur de développement Vite                                                       |
-| `npm run build`                           | Vérification des types + build de production dans `dist/`                           |
-| `npm run test:unit`                       | Tests unitaires (Vitest)                                                            |
-| `npm run test:e2e`                        | Parties complètes jouées dans Chromium, format téléphone et ordinateur (Playwright) |
-| `npm run captures`                        | Captures d'écran des écrans clés dans `captures/`                                   |
-| `npm run lint` / `npm run lint:fix`       | oxlint + ESLint                                                                     |
-| `npm run format` / `npm run format:check` | Prettier                                                                            |
-| `npm run check`                           | Tout ce que vérifie la CI, en local                                                 |
-| `npm run qrcode -- <url>`                 | Régénère `docs/qrcode.svg` (adresse GitHub Pages par défaut)                        |
+| Commande                                  | Rôle                                                                                          |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run dev`                             | Serveur de développement Vite                                                                 |
+| `npm run build`                           | Vérification des types + build de production dans `dist/`                                     |
+| `npm run test:unit`                       | Tests unitaires (Vitest)                                                                      |
+| `npm run test:e2e`                        | Parties complètes jouées dans Chromium, format téléphone et ordinateur (Playwright)           |
+| `npm run captures`                        | Captures d'écran des écrans clés dans `captures/`                                             |
+| `npm run lint` / `npm run lint:fix`       | oxlint + ESLint                                                                               |
+| `npm run format` / `npm run format:check` | Prettier                                                                                      |
+| `npm run check`                           | Format, lint, types, tests unitaires, build (lancé par le hook `pre-push` avec les tests e2e) |
+| `npm run qrcode -- <url>`                 | Régénère `docs/qrcode.svg` (adresse GitHub Pages par défaut)                                  |
 
 ## Pile technique
 
 Vue 3 + TypeScript (strict), Vite, [Nuxt UI](https://ui.nuxt.com) en mode Vue (Tailwind CSS v4),
 [OpenLayers](https://openlayers.org) pour la carte, Vue Router (routage par hash, compatible
-GitHub Pages). Qualité : ESLint + oxlint, Prettier, vue-tsc, Vitest, Playwright, CI GitHub Actions.
+GitHub Pages). Qualité : ESLint + oxlint, Prettier, vue-tsc, Vitest, Playwright, hook `pre-push`, déploiement GitHub Actions.
 
 ```
 src/
@@ -77,5 +77,5 @@ e2e/             tests Playwright (réseau simulé : aucune dépendance à l'IGN
 
 ## Déploiement
 
-Chaque push sur `main` lance la CI puis publie `dist/` sur GitHub Pages
+Les tests tournent en local (hook `pre-push`, installé par `npm install`). Chaque push sur `main` build puis publie `dist/` sur GitHub Pages
 (`.github/workflows/deploy.yml`). Première mise en ligne depuis un poste avec `gh` : `./publier.sh`.

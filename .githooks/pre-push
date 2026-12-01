@@ -1,0 +1,6 @@
+#!/bin/sh
+# Lance toute la vérification avant de pousser : la CI ne fait plus que build + déploiement.
+# Contourner exceptionnellement : git push --no-verify
+set -e
+npm run check
+npm run test:e2e

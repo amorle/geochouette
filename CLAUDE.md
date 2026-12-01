@@ -51,10 +51,10 @@ parcours de la chouette). Langue de l'interface, des commentaires et des commits
   répond l'emporte).
 - `npm install` avec npm 10 peut échouer (« Cannot read properties of null (reading 'edgesOut') ») :
   utiliser `npx npm@11 install`.
-- GitHub Pages sert le site sous `/geochouette/` : la CI passe `BASE_PATH` à Vite. Les ressources
+- GitHub Pages sert le site sous `/geochouette/` : le workflow de déploiement passe `BASE_PATH` à Vite. Les ressources
   publiques se référencent via `import.meta.env.BASE_URL`.
 
 ## Commits
 
 Messages en français, à l'impératif, préfixés selon Conventional Commits
-(`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Une PR = un sujet ; la CI doit être verte.
+(`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Une PR = un sujet ; le hook `pre-push` (`.githooks/`, `npm run check` + e2e) doit passer ; la CI ne fait que build et déployer.
