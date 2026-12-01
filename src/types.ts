@@ -50,4 +50,4 @@ export interface MetropoleData {
   outline: { type: 'Polygon' | 'MultiPolygon'; coords: number[][][] | number[][][][] }
 }
 
-export type GameId = 'nez' | 'chouette'
+export type GameId = 'nez' | 'chouette' | 'toits'

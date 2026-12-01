@@ -288,6 +288,16 @@ body {
     height: 30px;
     transform: translateX(-50%);
   }
+  /* ---------- De toit en toit ---------- */
+  .arrow.toits-cible {
+    width: 72px;
+    height: 72px;
+    pointer-events: none;
+    cursor: default;
+  }
+  .toits-cible .arrow-ring {
+    display: none;
+  }
   .pigeon {
     width: 58px;
     height: 44px;

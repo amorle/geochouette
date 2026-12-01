@@ -39,6 +39,14 @@ const GAMES: GameCard[] = [
     icon: 'owl',
     cover: PARCOURS[PARCOURS.length - 1]!,
   },
+  {
+    id: 'toits',
+    to: '/toits',
+    name: 'De toit en toit',
+    desc: 'Incarne la chouette et file du jardin Darcy à Notre-Dame en sautant de toit en toit, sur les vrais bâtiments de Dijon en relief.',
+    icon: 'roof',
+    cover: PARCOURS.find((e) => e.id === 'parcours-tour') ?? PARCOURS[0]!,
+  },
 ]
 
 const basemaps = useBasemaps()
@@ -122,9 +130,9 @@ onBeforeUnmount(() => {
           </a>
         </div>
         <p class="max-w-prose text-muted md:text-lg">
-          Deux défis cartographiques autour des légendes de Dijon : renifler les trésors de la ville
-          avec un pot de moutarde, et rattraper la chouette sur son parcours de bronze. Chaque jeu
-          est noté sur 100.
+          Trois défis cartographiques autour des légendes de Dijon : renifler les trésors de la
+          ville avec un pot de moutarde, rattraper la chouette sur son parcours de bronze et voler
+          avec elle de toit en toit. Chaque jeu est noté sur 100.
         </p>
         <div class="mt-1 flex flex-wrap items-center gap-2.5">
           <span
@@ -156,7 +164,7 @@ onBeforeUnmount(() => {
         />
       </section>
 
-      <ul class="grid gap-4 md:grid-cols-2 md:gap-6">
+      <ul class="grid gap-4 md:grid-cols-2 md:gap-6 lg:grid-cols-3">
         <li v-for="g in GAMES" :key="g.id">
           <RouterLink :to="g.to" class="game-card glass group" :data-testid="`card-${g.id}`">
             <div class="relative h-40 overflow-hidden md:h-56">
@@ -226,8 +234,8 @@ onBeforeUnmount(() => {
       </details>
       <p class="px-1 text-xs text-muted">
         Fonds de carte : IGN Géoplateforme (Plan IGN, BD ORTHO). Contours des communes : IGN Admin
-        Express. Moteur cartographique : OpenLayers. Une application Atol CD pour les GeoDataDays
-        2027.
+        Express. Bâtiments : IGN BD TOPO. Moteur cartographique : OpenLayers. Une application Atol
+        CD pour les GeoDataDays 2027.
       </p>
     </div>
   </main>

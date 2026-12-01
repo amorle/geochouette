@@ -19,6 +19,12 @@ export const router = createRouter({
       meta: { title: 'Sauve la chouette · GéoChouette' },
     },
     {
+      path: '/toits',
+      name: 'toits',
+      component: () => import('@/views/ToitsView.vue'),
+      meta: { title: 'De toit en toit · GéoChouette' },
+    },
+    {
       path: '/visite',
       name: 'visite',
       component: () => import('@/views/VisiteView.vue'),
