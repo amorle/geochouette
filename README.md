@@ -5,14 +5,11 @@ Deux jeux cartographiques autour des légendes de Dijon, imaginés par **Atol CD
 
 <p align="center">
   <a href="https://amorle.github.io/geochouette/">
-    <img src="docs/qrcode.svg" alt="QR code vers https://amorle.github.io/geochouette/" width="220" />
+    <img src="public/qrcode-geochouette.svg" alt="QR code vers https://amorle.github.io/geochouette/" width="240" />
   </a>
   <br />
   <strong><a href="https://amorle.github.io/geochouette/">amorle.github.io/geochouette</a></strong>
 </p>
-
-> Le dépôt est privé pour le moment. Le QR code pointe vers l'adresse GitHub Pages, active dès que
-> Pages est disponible pour le dépôt (compte GitHub payant pour un dépôt privé, ou dépôt public).
 
 ## Les jeux
 
