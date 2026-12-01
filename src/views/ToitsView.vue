@@ -5,6 +5,9 @@ import type Map from 'ol/Map'
 import type Overlay from 'ol/Overlay'
 import Layer from 'ol/layer/Layer'
 import PinchRotate from 'ol/interaction/PinchRotate'
+import AnimatedCanvas from 'ol-ext/overlay/AnimatedCanvas'
+import Bird from 'ol-ext/particule/Bird'
+import ParticuleBase from 'ol-ext/particule/Base'
 import type { FrameState } from 'ol/Map'
 import type { Coordinate } from 'ol/coordinate'
 import GameShell from '@/components/GameShell.vue'
@@ -83,6 +86,58 @@ let locked = true
 let adj: number[][] = []
 let tuiles: CanvasPattern | null = null
 let echelleTuiles = 1
+/** Nuages et oiseaux d'ol-ext, qui dérivent au-dessus de la ville. */
+let ciel: AnimatedCanvas[] = []
+/**
+ * Nuage pour l'animation d'ol-ext : boules cotonneuses opaques, et leur ombre portée au sol plus
+ * bas sur l'écran (les nuages d'ol-ext, très pâles, disparaissent sur le Plan IGN).
+ */
+class Nuage extends ParticuleBase {
+  image = document.createElement('canvas')
+  ombre = document.createElement('canvas')
+  constructor(options?: ConstructorParameters<typeof ParticuleBase>[0]) {
+    super(options)
+    this.set('size', [180, 110])
+    for (const [cv, teinte] of [
+      [this.image, '255 255 255'],
+      [this.ombre, '40 30 70'],
+    ] as const) {
+      ;[cv.width, cv.height] = [180, 110]
+      const g = cv.getContext('2d')!
+      for (let k = 0; k < 6; k++) {
+        const [x, y, r] = [
+          40 + Math.random() * 100,
+          45 + Math.random() * 25,
+          22 + Math.random() * 18,
+        ]
+        const d = g.createRadialGradient(x, y, r * 0.3, x, y, r)
+        d.addColorStop(0, `rgb(${teinte} / .8)`)
+        d.addColorStop(1, `rgb(${teinte} / 0)`)
+        g.fillStyle = d
+        g.fillRect(0, 0, 180, 110)
+      }
+    }
+  }
+  override draw(ctx: CanvasRenderingContext2D) {
+    const [x, y] = this.coordinate as [number, number]
+    ctx.globalAlpha = 0.22
+    ctx.drawImage(this.ombre, x - 30, y + 90)
+    ctx.globalAlpha = 0.9
+    ctx.drawImage(this.image, x - 90, y - 55)
+    ctx.globalAlpha = 1
+  }
+  override update(dt: number) {
+    const o = this.getOverlay()
+    const v = ((o.get('speed') as number) * dt) / o._fps
+    const a = o.get('angle') as number
+    this.coordinate[0]! += v * Math.cos(a)
+    this.coordinate[1]! += v * Math.sin(a)
+  }
+}
+/** Vent du sud-ouest (direction vers laquelle il souffle, sur la carte). */
+const VENT = Math.PI / 4
+/** Rotation de la vue, pour la boussole. */
+const cap = ref(0)
 
 /** Position au sol de la chouette, et vol en cours (départ, arrivée, hauteurs, avancement). */
 let owlPos: Coordinate = [0, 0]
@@ -364,6 +419,20 @@ function buildMap() {
   const m = createMap(scene3d, [sol, scene], true)
   m.addInteraction(new PinchRotate())
   m.on('click', (ev) => clic(ev.pixel))
+  // Une direction de la carte d'angle a apparaît à l'écran sous l'angle (rotation − a).
+  const vent = () => {
+    cap.value = m.getView().getRotation()
+    ciel.forEach((o) => o.set('angle', cap.value - VENT))
+  }
+  if (!reduit()) {
+    ciel = [
+      new AnimatedCanvas({ className: 'toits-ciel', particule: Bird, density: 0.003, speed: 2.5 }),
+      new AnimatedCanvas({ className: 'toits-ciel', particule: Nuage, density: 0.08, speed: 0.6 }),
+    ]
+    ciel.forEach((o) => m.addOverlay(o))
+  }
+  m.getView().on('change:rotation', vent)
+  vent()
   map.value = m
   const motif = tuilesPattern()
   const img = new Image()
@@ -568,6 +637,7 @@ onMounted(async () => {
     pixelDuToit: (i: number) => {
       const m = map.value
       if (!m) return null
+      m.updateSize()
       m.getView().cancelAnimations()
       m.getView().setCenter(pointInterieur(TOITS[i]!))
       m.renderSync()
@@ -601,6 +671,8 @@ onBeforeUnmount(() => {
   locked = true
   owl = null
   vol = null
+  ciel.forEach((o) => o.setAnimation(false))
+  ciel = []
   map.value?.setTarget(undefined)
   clearE2e()
 })
@@ -624,22 +696,37 @@ onBeforeUnmount(() => {
       <b class="text-ink">pots de moutarde</b> et pose-toi sous le
       <b class="text-cassis">faisceau</b>.
     </p>
-    <UButton
-      color="neutral"
-      variant="outline"
-      class="justify-center rounded-full"
-      data-testid="tourner-gauche"
-      @click="tournerVue(-1)"
-      >↺ Tourner</UButton
-    >
-    <UButton
-      color="neutral"
-      variant="outline"
-      class="justify-center rounded-full"
-      data-testid="tourner-droite"
-      @click="tournerVue(1)"
-      >Tourner ↻</UButton
-    >
+    <div class="col-span-2 flex items-center gap-2">
+      <UButton
+        color="neutral"
+        variant="outline"
+        class="flex-1 justify-center rounded-full"
+        data-testid="tourner-gauche"
+        @click="tournerVue(-1)"
+        >↺ Tourner</UButton
+      >
+      <button
+        type="button"
+        class="toits-boussole"
+        aria-label="Remettre l’étape droit devant"
+        title="Remettre l’étape droit devant"
+        @click="cadrer(true)"
+      >
+        <svg viewBox="-20 -20 40 40" :style="{ transform: `rotate(${cap}rad)` }" aria-hidden="true">
+          <path d="M0-15L5 0H-5z" fill="#c8402f" />
+          <path d="M0 15L5 0H-5z" fill="#172033" />
+          <text y="-9" text-anchor="middle" font-size="7" font-weight="800" fill="#fff">N</text>
+        </svg>
+      </button>
+      <UButton
+        color="neutral"
+        variant="outline"
+        class="flex-1 justify-center rounded-full"
+        data-testid="tourner-droite"
+        @click="tournerVue(1)"
+        >Tourner ↻</UButton
+      >
+    </div>
   </GameShell>
   <ResultModal
     v-if="result"

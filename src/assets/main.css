@@ -310,6 +310,26 @@ body {
     transform: scaleY(var(--cos));
     filter: sepia(0.25) saturate(0.7) brightness(1.04);
   }
+  .toits-ciel {
+    pointer-events: none;
+  }
+  .toits-boussole {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid var(--ui-border-accented, #cbd5e1);
+    background: radial-gradient(#fffaf0, #f1e6cc);
+    cursor: pointer;
+  }
+  .toits-boussole svg {
+    transition: transform 0.2s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .toits-boussole svg {
+      transition: none;
+    }
+  }
   .toits-brume {
     position: absolute;
     inset: 0;
