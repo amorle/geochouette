@@ -3,38 +3,49 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import type Map from 'ol/Map'
 import type Overlay from 'ol/Overlay'
-import Feature from 'ol/Feature'
-import Polygon from 'ol/geom/Polygon'
-import VectorLayer from 'ol/layer/Vector'
-import VectorSource from 'ol/source/Vector'
-import { Style } from 'ol/style'
-import { boundingExtent, buffer } from 'ol/extent'
+import Layer from 'ol/layer/Layer'
+import PinchRotate from 'ol/interaction/PinchRotate'
+import type { FrameState } from 'ol/Map'
 import type { Coordinate } from 'ol/coordinate'
 import GameShell from '@/components/GameShell.vue'
 import ResultModal from '@/components/ResultModal.vue'
 import { PARCOURS } from '@/data/parcours'
 import toitsJson from '@/data/toits.json'
 import { BASEMAPS } from '@/lib/basemaps'
-import { COLORS, addOverlay, createMap, el, paperLayer, tileLayer } from '@/lib/olkit'
+import { addOverlay, createMap, el, paperLayer, tileLayer } from '@/lib/olkit'
 import { ARROW_HTML, OWL_SVG, iconSvg } from '@/lib/icons'
 import { photoSources } from '@/lib/photos'
 import { finalScore } from '@/lib/scoring'
+import { shuffle } from '@/lib/random'
 import {
   ETAPES_TOITS,
-  RAYON_ETAPE,
+  M,
+  POTS_PAR_ETAPE,
   chargerToits,
   cheminMin,
   ecart,
-  decalage,
-  distanceToit,
-  pointVisible,
+  graphe,
+  pointInterieur,
   pointsEtape,
   portee,
   toitLePlusProche,
-  toitSous,
-  voisins,
+  toitsAPots,
+  toitsBut,
 } from '@/lib/toits'
-import { bigText, burst } from '@/lib/effects'
+import {
+  INCLINAISON,
+  aire2,
+  camera,
+  convexe,
+  dedans,
+  depuisEcran,
+  normale,
+  rotationProche,
+  rotationVers,
+  tourner,
+  versEcran,
+} from '@/lib/vue3d'
+import { bigText, burst, tuilesPattern } from '@/lib/effects'
 import { playSound } from '@/lib/sfx'
 import { useBasemaps } from '@/composables/useBasemaps'
 import { usePreferences } from '@/composables/usePreferences'
@@ -43,6 +54,20 @@ import type { Etape } from '@/types'
 
 const ETAPES = PARCOURS.slice(1, 1 + ETAPES_TOITS)
 const TOITS = chargerToits(toitsJson.toits as [number, number[]][])
+const COS = Math.cos(INCLINAISON)
+/** Ombre portée par mètre de hauteur (soleil au sud-ouest), en mètres vers l'est et le nord. */
+const OMBRE = [0.55, 0.4] as const
+
+/** Habillage de chaque bâtiment : centre, pente du toit (m), couleur du toit [teinte, sat., lum.]. */
+const DECOR = TOITS.map((t, i) => {
+  const [cx, cy] = pointInterieur(t)
+  const m2 = Math.abs(aire2(t.ring)) / 2 / M / M
+  // Toit en croupe sur les emprises convexes de taille modeste, toit plat ailleurs.
+  const pente = m2 <= 1800 && convexe(t.ring) ? Math.min(5, Math.max(1.5, Math.sqrt(m2) * 0.2)) : 0
+  const ardoise = t.h >= 17 && i % 3 === 0
+  const hsl = ardoise ? [214, 12, 46] : [8 + ((i * 7) % 12), 46, 40 + ((i * 5) % 9)]
+  return { c: [cx!, cy!] as [number, number], pente, hsl: m2 > 1800 ? [210, 8, 60] : hsl }
+})
 
 const router = useRouter()
 const basemaps = useBasemaps()
@@ -50,25 +75,37 @@ const { prefs, saveScore } = usePreferences()
 
 const shell = ref<InstanceType<typeof GameShell>>()
 const map = shallowRef<Map>()
-let layer: VectorLayer<VectorSource> | null = null
+let scene: Layer | null = null
 let owl: Overlay | null = null
 let cible: Overlay | null = null
 let timers: number[] = []
 let locked = true
+let adj: number[][] = []
+let tuiles: CanvasPattern | null = null
+let echelleTuiles = 1
 
-/** Position au sol de la chouette et toit sur lequel elle est posée. */
+/** Position au sol de la chouette, et vol en cours (départ, arrivée, hauteurs, avancement). */
 let owlPos: Coordinate = [0, 0]
+let vol: { de: Coordinate; vers: Coordinate; ha: number; hb: number; k: number } | null = null
 const toit = ref(0)
-/** Toits atteignables en un saut depuis le toit actuel. */
-const proches = computed(() => new Set(voisins(TOITS, toit.value)))
 const etape = ref(0)
 const sauts = ref(0)
 const minimum = ref(0)
+/** Toits portant un pot de moutarde ; pots posés et ramassés à cette étape. */
+let pots = new Set<number>()
+let poses = 0
+const ramasses = ref(0)
+/** Toits où se poser valide l'étape. */
+let buts = new Set<number>()
+const proches = computed(() => new Set(adj[toit.value] ?? []))
 const scores = ref<number[]>([])
 const label = ref('')
 const prompt = ref('')
 const tone = ref<'ok' | 'ko' | null>(null)
 const result = ref<{ score: number; previous?: number } | null>(null)
+
+/** Polygones dessinés à la dernière image, du plus lointain au plus proche, pour viser au doigt. */
+let dessines: { i: number; polys: number[][] }[] = []
 
 const attribution = computed(
   () =>
@@ -83,84 +120,292 @@ const runningScore = computed(() =>
 )
 const reduit = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(fn, ms))
+const redessiner = () => scene?.changed()
 
-/** Coordonnée affichée d'un point au sol posé sur un toit de hauteur h. */
-const surLeToit = (p: Coordinate, h: number): Coordinate => [p[0]!, p[1]! + decalage(h)]
+// ---------- Rendu 3D ----------
 
-/** Dessin 2,5D d'un bâtiment : murs extrudés puis toit, décalés vers le haut de l'écran. */
-function dessiner(
-  pixels: Coordinate[][],
-  state: {
-    context: CanvasRenderingContext2D
-    feature: unknown
-    resolution: number
-    pixelRatio: number
-  },
-) {
-  const ctx = state.context
-  const i = (state.feature as Feature).get('i') as number
-  const t = TOITS[i]!
-  const ring = pixels[0]!
-  const dy = (decalage(t.h) / state.resolution) * state.pixelRatio
-  const cur = i === toit.value
-  const ok = !locked && proches.value.has(i)
-  const but = ETAPES[etape.value] && distanceToit(ETAPES[etape.value]!.p, t) <= RAYON_ETAPE
+const canvas = document.createElement('canvas')
+canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'
+const ombres = document.createElement('canvas')
 
-  for (let k = 0; k < ring.length - 1; k++) {
-    const [ax, ay] = ring[k]! as [number, number]
-    const [bx, by] = ring[k + 1]! as [number, number]
-    // Murs plus clairs face au sud, plus sombres sur les côtés.
-    const face = Math.abs(bx - ax) / (Math.hypot(bx - ax, by - ay) || 1)
-    ctx.fillStyle = `hsl(32 22% ${38 + face * 22}%)`
-    ctx.beginPath()
-    ctx.moveTo(ax, ay)
-    ctx.lineTo(bx, by)
-    ctx.lineTo(bx, by - dy)
-    ctx.lineTo(ax, ay - dy)
-    ctx.closePath()
-    ctx.fill()
-  }
-  ctx.beginPath()
-  ring.forEach(([x, y], k) => (k ? ctx.lineTo(x!, y! - dy) : ctx.moveTo(x!, y! - dy)))
-  ctx.closePath()
-  ctx.fillStyle = cur
-    ? COLORS.moutarde
-    : ok
-      ? '#f3d47a'
-      : `hsl(12 42% ${44 + Math.min(t.h, 40) * 0.45}%)`
-  ctx.fill()
-  ctx.lineWidth = (cur || ok || but ? 3 : 1) * state.pixelRatio
-  ctx.strokeStyle = but ? COLORS.cassis : ok ? COLORS.moutarde : 'rgb(60 30 20 / .55)'
-  ctx.stroke()
+function couleurToit(i: number): string | CanvasPattern {
+  if (i === toit.value) return 'hsl(43 100% 46%)'
+  if (!locked && proches.value.has(i)) return 'hsl(48 92% 64%)'
+  if (buts.has(i)) return tuiles ?? 'hsl(330 45% 42%)'
+  const [h, s, l] = DECOR[i]!.hsl
+  return `hsl(${h} ${s}% ${l}%)`
 }
+
+function chemin(ctx: CanvasRenderingContext2D, pts: readonly number[]) {
+  ctx.beginPath()
+  for (let k = 0; k < pts.length; k += 2)
+    if (k) ctx.lineTo(pts[k]!, pts[k + 1]!)
+    else ctx.moveTo(pts[k]!, pts[k + 1]!)
+  ctx.closePath()
+}
+
+/** Remplit un polygone d'écran, puis l'éclaire ou l'assombrit selon `lum` (−1 à 1). */
+function face(
+  ctx: CanvasRenderingContext2D,
+  pts: readonly number[],
+  fond: string | CanvasPattern,
+  lum: number,
+) {
+  chemin(ctx, pts)
+  ctx.fillStyle = fond
+  ctx.fill()
+  ctx.fillStyle = lum > 0 ? `rgb(255 245 220 / ${lum * 0.28})` : `rgb(20 10 30 / ${-lum * 0.45})`
+  ctx.fill()
+}
+
+/** Pot de moutarde posé en (x, y), à l'échelle s. */
+function pot(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  ctx.fillStyle = 'rgb(0 0 0 / .25)'
+  ctx.beginPath()
+  ctx.ellipse(x, y, 7 * s, 2.6 * s, 0, 0, 7)
+  ctx.fill()
+  ctx.fillStyle = '#e0a300'
+  ctx.strokeStyle = '#5a3d0c'
+  ctx.lineWidth = 1.5 * s
+  ctx.beginPath()
+  ctx.roundRect(x - 6 * s, y - 15 * s, 12 * s, 15 * s, 3 * s)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#172033'
+  ctx.fillRect(x - 6.5 * s, y - 19 * s, 13 * s, 4.5 * s)
+  ctx.fillStyle = '#fff8e6'
+  ctx.fillRect(x - 4 * s, y - 10 * s, 8 * s, 5 * s)
+}
+
+function rendu(fs: FrameState): HTMLElement {
+  const [w, hgt] = fs.size as [number, number]
+  const pr = fs.pixelRatio
+  const res = fs.viewState.resolution
+  const [a, b, c, d, e, f] = fs.coordinateToPixelTransform as number[]
+  const plat = (x: number, y: number): [number, number] => [
+    a! * x + c! * y + e!,
+    b! * x + d! * y + f!,
+  ]
+  const cam = camera(hgt / 2, M / res)
+  const haut = (x: number, y: number, z: number) => versEcran(cam, ...plat(x, y), z)
+  for (const cv of [canvas, ombres])
+    if (cv.width !== w * pr || cv.height !== hgt * pr) [cv.width, cv.height] = [w * pr, hgt * pr]
+  const ctx = canvas.getContext('2d')!
+  const octx = ombres.getContext('2d')!
+  for (const g of [ctx, octx]) {
+    g.setTransform(pr, 0, 0, pr, 0, 0)
+    g.clearRect(0, 0, w, hgt)
+    g.lineJoin = 'round'
+  }
+  tuiles?.setTransform(new DOMMatrix().scale(echelleTuiles))
+
+  // Ombre par mètre de hauteur et direction du soleil, à plat (pixels).
+  const [ox, oy] = tourner(OMBRE[0] * M, OMBRE[1] * M, fs.viewState.rotation).map(
+    (v) => v / res,
+  ) as [number, number]
+  const sl = Math.hypot(ox, oy)
+  const soleil = [-ox / sl, -oy / sl] as const
+  const eclairage = (n: readonly number[]) => n[0]! * soleil[0] + n[1]! * soleil[1]
+
+  // Bâtiments visibles, du plus lointain (haut de l'écran) au plus proche.
+  const marge = 60 * cam.ppm
+  const visibles: { i: number; pts: number[]; prof: number }[] = []
+  TOITS.forEach((t, i) => {
+    const pts: number[] = []
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+    for (let k = 0; k < t.ring.length; k += 2) {
+      const [x, y] = plat(t.ring[k]!, t.ring[k + 1]!)
+      pts.push(x, y)
+      ;[x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)]
+    }
+    const sy0 = versEcran(cam, 0, y0, t.h + 6)[1]
+    const sy1 = versEcran(cam, 0, y1, 0)[1]
+    if (x1 < -marge || x0 > w + marge || sy1 < -marge || sy0 > hgt + marge) return
+    visibles.push({ i, pts, prof: plat(...DECOR[i]!.c)[1] })
+  })
+  visibles.sort((p, q) => p.prof - q.prof)
+
+  // Ombres portées, d'un seul ton, puis posées en transparence.
+  octx.fillStyle = '#1c1430'
+  for (const { i, pts } of visibles) {
+    const h = TOITS[i]!.h
+    const sol = (k: number, z: number) => versEcran(cam, pts[k]! + ox * z, pts[k + 1]! + oy * z, 0)
+    for (let k = 0; k < pts.length - 2; k += 2) {
+      chemin(octx, [...sol(k, 0), ...sol(k + 2, 0), ...sol(k + 2, h), ...sol(k, h)])
+      octx.fill()
+    }
+  }
+  ctx.globalAlpha = 0.3
+  ctx.drawImage(ombres, 0, 0, w, hgt)
+  ctx.globalAlpha = 1
+
+  dessines = []
+  for (const { i, pts } of visibles) {
+    const t = TOITS[i]!
+    const { pente } = DECOR[i]!
+    const [cx, cy] = plat(...DECOR[i]!.c)
+    const sens = Math.sign(aire2(pts))
+    const polys: number[][] = []
+    const cotes: { k: number; n: number[]; prof: number }[] = []
+    for (let k = 0; k < pts.length - 2; k += 2) {
+      const n = normale(pts[k]!, pts[k + 1]!, pts[k + 2]!, pts[k + 3]!, sens)
+      cotes.push({ k, n, prof: pts[k + 1]! + pts[k + 3]! })
+    }
+    cotes.sort((p, q) => p.prof - q.prof)
+    // Murs tournés vers la caméra, en pierre de Bourgogne, éclairés selon le soleil.
+    for (const { k, n } of cotes) {
+      if (n[1]! <= 0) continue
+      const [x1, y1, x2, y2] = [pts[k]!, pts[k + 1]!, pts[k + 2]!, pts[k + 3]!]
+      const mur = [
+        ...versEcran(cam, x1, y1, 0),
+        ...versEcran(cam, x2, y2, 0),
+        ...versEcran(cam, x2, y2, t.h),
+        ...versEcran(cam, x1, y1, t.h),
+      ]
+      face(ctx, mur, 'hsl(38 30% 72%)', eclairage(n) * 0.8 - 0.3)
+      polys.push(mur)
+    }
+    // Toit en croupe : des pans montent du bord vers un faîtage resserré autour du centre.
+    const fond = couleurToit(i)
+    const bord: number[] = []
+    const faite: number[] = []
+    for (let k = 0; k < pts.length; k += 2) {
+      bord.push(...versEcran(cam, pts[k]!, pts[k + 1]!, t.h))
+      const [x, y] = [cx + (pts[k]! - cx) * 0.3, cy + (pts[k + 1]! - cy) * 0.3]
+      faite.push(...versEcran(cam, x, y, t.h + pente))
+    }
+    if (pente) {
+      for (const { k, n } of cotes) {
+        const pan = [bord[k]!, bord[k + 1]!, bord[k + 2]!, bord[k + 3]!]
+        face(
+          ctx,
+          [...pan, faite[k + 2]!, faite[k + 3]!, faite[k]!, faite[k + 1]!],
+          fond,
+          eclairage(n) * 0.7,
+        )
+      }
+      face(ctx, faite, fond, 0.15)
+    } else face(ctx, bord, fond, 0)
+    polys.push(bord)
+    // Contour : clair pour les toits atteignables, cassis pour ceux de l'étape.
+    const atteignable = !locked && proches.value.has(i)
+    if (atteignable || buts.has(i) || i === toit.value) {
+      chemin(ctx, bord)
+      ctx.lineWidth = 3
+      ctx.strokeStyle = buts.has(i) ? '#7a1f4b' : atteignable ? '#fffbe8' : '#5a3d0c'
+      ctx.stroke()
+    }
+    if (pots.has(i)) pot(ctx, ...versEcran(cam, cx, cy, t.h + pente), Math.min(1.6, cam.ppm / 2.2))
+    dessines.push({ i, polys })
+  }
+
+  // Faisceau lumineux au-dessus de l'étape à rejoindre.
+  const et = ETAPES[etape.value]
+  let sommet: [number, number] | null = null
+  if (et && buts.size) {
+    const zb = Math.max(0, ...[...buts].map((j) => TOITS[j]!.h))
+    const [bx, by] = haut(et.p[0]!, et.p[1]!, zb)
+    const ty = haut(et.p[0]!, et.p[1]!, zb + 70)[1]
+    const g = ctx.createLinearGradient(0, by, 0, ty)
+    g.addColorStop(0, 'rgb(255 214 90 / .7)')
+    g.addColorStop(1, 'rgb(255 214 90 / 0)')
+    ctx.fillStyle = g
+    const lx = 5 * cam.ppm
+    ctx.fillRect(bx - lx, ty, 2 * lx, by - ty)
+    sommet = haut(et.p[0]!, et.p[1]!, zb + 25)
+  }
+
+  // Chouette posée (ou en vol, avec son ombre) : l'élément HTML suit le point projeté.
+  let pos: Coordinate = owlPos
+  let z = TOITS[toit.value]?.h ?? 0
+  if (vol) {
+    const k = vol.k
+    pos = [
+      vol.de[0]! + (vol.vers[0]! - vol.de[0]!) * k,
+      vol.de[1]! + (vol.vers[1]! - vol.de[1]!) * k,
+    ]
+    const dist = Math.hypot(vol.vers[0]! - vol.de[0]!, vol.vers[1]! - vol.de[1]!) / M
+    z = vol.ha + (vol.hb - vol.ha) * k
+    const [sx, sy] = haut(pos[0]!, pos[1]!, z)
+    ctx.fillStyle = 'rgb(20 10 30 / .3)'
+    ctx.beginPath()
+    ctx.ellipse(sx, sy, 3 * cam.ppm, 1.2 * cam.ppm, 0, 0, 7)
+    ctx.fill()
+    z += Math.sin(Math.PI * k) * Math.max(6, dist * 0.4)
+  }
+  const inv = fs.pixelToCoordinateTransform as number[]
+  const versCarte = ([x, y]: [number, number]): Coordinate => [
+    inv[0]! * x + inv[2]! * y + inv[4]!,
+    inv[1]! * x + inv[3]! * y + inv[5]!,
+  ]
+  owl?.setPosition(versCarte(haut(pos[0]!, pos[1]!, z)))
+  cible?.setPosition(sommet ? versCarte(sommet) : undefined)
+  return canvas
+}
+
+/** Toit visé par un pixel de la carte : le plus proche de la caméra qui le couvre, ou -1. */
+function toitVise(px: readonly number[]): number {
+  for (let k = dessines.length - 1; k >= 0; k--)
+    if (dessines[k]!.polys.some((p) => dedans(px[0]!, px[1]!, p))) return dessines[k]!.i
+  return -1
+}
+
+// ---------- Carte et caméra ----------
 
 function buildMap() {
   const target = shell.value?.mapEl
   if (!target) return
+  const scene3d = el('toits-scene')
+  scene3d.style.setProperty('--cos', String(COS))
+  target.append(scene3d, el('toits-brume'))
   const plan = basemaps.state.urls.plan
-  const base = plan ? tileLayer(plan, BASEMAPS.plan.maxZoom) : paperLayer()
-  base.setOpacity(0.55)
-  const features = TOITS.map((t, i) => {
-    const pts: Coordinate[] = []
-    for (let k = 0; k < t.ring.length; k += 2) pts.push([t.ring[k]!, t.ring[k + 1]!])
-    const f = new Feature(new Polygon([pts]))
-    f.set('i', i)
-    return f
-  })
-  layer = new VectorLayer({
-    source: new VectorSource({ features }),
-    style: new Style({ renderer: dessiner as never }),
-    renderOrder: (a, b) => (a.get('i') as number) - (b.get('i') as number),
-    renderBuffer: 200,
-  })
-  const m = createMap(target, [base, layer], true)
-  m.on('click', (e) => sauter(toitSous(TOITS, e.coordinate), e.coordinate))
+  const sol = plan ? tileLayer(plan, BASEMAPS.plan.maxZoom, 'toits-sol') : paperLayer('toits-sol')
+  scene = new Layer({ render: rendu })
+  const m = createMap(scene3d, [sol, scene], true)
+  m.addInteraction(new PinchRotate())
+  m.on('click', (ev) => clic(ev.pixel))
   map.value = m
+  const motif = tuilesPattern()
+  const img = new Image()
+  img.onload = () => {
+    tuiles = canvas.getContext('2d')!.createPattern(img, 'repeat')
+    echelleTuiles = motif.largeur / img.width
+    redessiner()
+  }
+  img.src = motif.url
 }
 
-function placerChouette() {
-  owl?.setPosition(surLeToit(owlPos, TOITS[toit.value]!.h))
+/** Cadre la chouette et l'étape ; `viser` tourne la caméra pour avoir l'étape droit devant. */
+function cadrer(viser: boolean) {
+  const m = map.value
+  const e = ETAPES[etape.value]
+  if (!m || !e) return
+  const v = m.getView()
+  const [dx, dy] = [e.p[0]! - owlPos[0]!, e.p[1]! - owlPos[1]!]
+  const rot = viser ? rotationProche(v.getRotation(), rotationVers(dx, dy)) : v.getRotation()
+  const [top, , bottom] = shell.value?.padding() ?? [150, 18, 170, 18]
+  const [fx, fy] = tourner(dx, dy, rot)
+  const libre = Math.max(200, window.innerHeight - top - bottom - 120)
+  const res = Math.min(
+    v.getResolutionForZoom(16.6),
+    Math.max(
+      v.getResolutionForZoom(18.1),
+      Math.abs(fx) / (window.innerWidth - 120),
+      (Math.abs(fy) * COS) / libre,
+    ),
+  )
+  // Le milieu du trajet au centre de la zone libre, entre la consigne et le tiroir.
+  const [ox, oy] = tourner(0, (((top - bottom) / 2 + 40) / COS) * res, rot)
+  const centre = [owlPos[0]! + dx / 2 - ox, owlPos[1]! + dy / 2 - oy]
+  v.animate({ center: centre, resolution: res, rotation: rot, duration: reduit() ? 0 : 900 })
 }
+
+function tournerVue(sens: 1 | -1) {
+  const v = map.value?.getView()
+  v?.animate({ rotation: v.getRotation() + (sens * Math.PI) / 4, duration: reduit() ? 0 : 450 })
+}
+
+// ---------- Partie ----------
 
 function startGame() {
   const m = map.value
@@ -170,13 +415,13 @@ function startGame() {
   timers = []
   scores.value = []
   etape.value = 0
+  vol = null
   toit.value = toitLePlusProche(TOITS, PARCOURS[0]!.p)
-  owlPos = pointVisible(TOITS, toit.value) ?? PARCOURS[0]!.p.slice()
+  owlPos = pointInterieur(TOITS[toit.value]!)
   if (owl) m.removeOverlay(owl)
   owl = addOverlay(m, el('owl', OWL_SVG), [0, 0], { positioning: 'bottom-center' })
-  placerChouette()
   m.getView().setCenter(owlPos)
-  m.getView().setZoom(18)
+  m.getView().setZoom(17.5)
   commencerEtape()
 }
 
@@ -198,27 +443,27 @@ function commencerEtape() {
   const e = ETAPES[etape.value]
   if (!m || !e) return finir()
   sauts.value = 0
+  ramasses.value = 0
+  buts = new Set(toitsBut(TOITS, e.p))
   minimum.value = cheminMin(TOITS, toit.value, e.p)?.length ?? 0
+  pots = new Set(shuffle(toitsAPots(adj, toit.value, [...buts])).slice(0, POTS_PAR_ETAPE))
+  poses = pots.size
   tone.value = null
-  label.value = `Étape ${etape.value + 1} sur ${ETAPES.length} · de toit en toit jusqu’à`
+  label.value = `Étape ${etape.value + 1} sur ${ETAPES.length} · ${minimum.value} sauts au mieux · vole jusqu’à`
   prompt.value = e.nom
   if (cible) m.removeOverlay(cible)
   const marque = el('arrow toits-cible', ARROW_HTML)
   marque.dataset.testid = 'toits-cible'
   marque.querySelector('.arrow-photo')?.append(photo(e))
   cible = addOverlay(m, marque, e.p, { positioning: 'bottom-center' })
-  const [top, right, bottom, left] = shell.value?.padding() ?? [120, 18, 160, 18]
-  m.getView().fit(buffer(boundingExtent([surLeToit(owlPos, TOITS[toit.value]!.h), e.p]), 40), {
-    padding: [top + 70, right + 30, bottom + 30, left + 30],
-    maxZoom: 18.3,
-    duration: reduit() ? 0 : 600,
-  })
   locked = false
-  layer?.changed()
+  cadrer(true)
+  redessiner()
 }
 
-function sauter(vers: number, clic: Coordinate) {
+function clic(px: readonly number[]) {
   if (locked) return
+  const vers = toitVise(px)
   if (vers < 0) {
     tone.value = 'ko'
     label.value = 'La chouette ne se pose que sur les toits'
@@ -241,47 +486,53 @@ function sauter(vers: number, clic: Coordinate) {
   sauts.value++
   tone.value = null
   label.value = `${sauts.value} saut${sauts.value > 1 ? 's' : ''} · toit à ${b.h} m`
-  // Point au sol sous le toit touché.
-  const arrivee: Coordinate = [clic[0]!, clic[1]! - decalage(b.h)]
+  // Point du toit sous le doigt (ou un point du toit si l'on a touché un mur).
+  const m = map.value!
+  const cam = camera(m.getSize()![1]! / 2, M / m.getView().getResolution()!)
+  const sol = m.getCoordinateFromPixel(depuisEcran(cam, px[0]!, px[1]!, b.h))
+  const arrivee = sol && dedans(sol[0]!, sol[1]!, b.ring) ? sol : pointInterieur(b)
   voler(arrivee, vers, () => {
-    const e = ETAPES[etape.value]!
-    if (distanceToit(e.p, b) <= RAYON_ETAPE) return etapeAtteinte()
+    if (pots.delete(vers)) {
+      ramasses.value++
+      playSound('tick', prefs.muted)
+      label.value = `Pot de moutarde ! ${ramasses.value}/${poses} · +10 pts`
+    }
+    if (buts.has(vers)) return etapeAtteinte()
     locked = false
-    layer?.changed()
+    cadrer(false)
+    redessiner()
   })
 }
 
 function voler(vers: Coordinate, i: number, fin: () => void) {
-  const from = surLeToit(owlPos, TOITS[toit.value]!.h)
-  const to = surLeToit(vers, TOITS[i]!.h)
-  const dur = reduit() ? 1 : 650
+  const dur = reduit() ? 1 : 700
   const t0 = performance.now()
+  vol = { de: owlPos, vers, ha: TOITS[toit.value]!.h, hb: TOITS[i]!.h, k: 0 }
   owl?.getElement()?.classList.add('fly')
-  layer?.changed()
   const tick = (now: number) => {
-    if (!owl) return
-    const k = Math.min(1, (now - t0) / dur)
-    const arc = Math.sin(Math.PI * k) * Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!) * 0.25
-    owl.setPosition([from[0]! + (to[0]! - from[0]!) * k, from[1]! + (to[1]! - from[1]!) * k + arc])
-    if (k < 1) return void requestAnimationFrame(tick)
+    if (!owl || !vol) return
+    vol.k = Math.min(1, (now - t0) / dur)
+    redessiner()
+    if (vol.k < 1) return void requestAnimationFrame(tick)
     owl.getElement()?.classList.remove('fly')
+    vol = null
     owlPos = vers
     toit.value = i
-    placerChouette()
     fin()
   }
   requestAnimationFrame(tick)
 }
 
 function etapeAtteinte() {
-  const pts = pointsEtape(sauts.value, minimum.value)
+  const pts = pointsEtape(sauts.value, minimum.value, ramasses.value, poses)
   scores.value.push(pts)
   shell.value?.flash(true)
   playSound('ok', prefs.muted)
+  if (pts >= 100) bigText('Sans faute !')
   tone.value = 'ok'
-  label.value = `${sauts.value} sauts (minimum ${minimum.value}) · +${pts} pts`
+  label.value = `${sauts.value} sauts (au mieux ${minimum.value}) · ${ramasses.value}/${poses} pots · +${pts} pts`
   prompt.value = `${ETAPES[etape.value]!.nom} atteint !`
-  layer?.changed()
+  redessiner()
   later(() => {
     etape.value++
     commencerEtape()
@@ -291,11 +542,13 @@ function etapeAtteinte() {
 function finir() {
   locked = true
   if (cible) map.value?.removeOverlay(cible)
+  cible = null
+  buts = new Set()
   burst(18)
   bigText('Quelle voltige !')
   playSound('win', prefs.muted)
   prompt.value = 'Parcours des toits terminé !'
-  layer?.changed()
+  redessiner()
   later(() => {
     const score = finalScore(scores.value, ETAPES.length)
     result.value = { score, previous: saveScore('toits', score) }
@@ -303,6 +556,7 @@ function finir() {
 }
 
 onMounted(async () => {
+  adj = graphe(TOITS)
   await basemaps.whenReady()
   buildMap()
   startGame()
@@ -310,15 +564,33 @@ onMounted(async () => {
     state: () => ({ etape: etape.value, sauts: sauts.value, toit: toit.value, locked }),
     /** Chemin le plus court vers l'étape en cours (indices de toits). */
     chemin: () => cheminMin(TOITS, toit.value, ETAPES[etape.value]!.p),
-    /** Centre la vue sur un point visible du toit i et renvoie son pixel à l'écran. */
+    /** Centre la vue sur le toit i et renvoie un pixel de la fenêtre qui le vise, ou null. */
     pixelDuToit: (i: number) => {
-      const p = pointVisible(TOITS, i)
       const m = map.value
-      if (!p || !m) return null
-      const c = surLeToit(p, TOITS[i]!.h)
-      m.getView().setCenter(c)
+      if (!m) return null
+      m.getView().cancelAnimations()
+      m.getView().setCenter(pointInterieur(TOITS[i]!))
       m.renderSync()
-      return m.getPixelFromCoordinate(c)
+      const box = (m.getTargetElement() as HTMLElement).getBoundingClientRect()
+      const polys = dessines.find((o) => o.i === i)?.polys
+      const bord = polys?.[polys.length - 1]
+      if (!bord) return null
+      const xs = bord.filter((_, k) => k % 2 === 0)
+      const ys = bord.filter((_, k) => k % 2 === 1)
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+      // Le point du toit le plus central, que ni la consigne ni le tiroir ne recouvrent.
+      const cible = m.getTargetElement() as HTMLElement
+      const points = []
+      for (let a = 1; a < 10; a++)
+        for (let b = 1; b < 10; b++) points.push([a, b, Math.hypot(a - 5, b - 5)] as const)
+      points.sort((p, q) => p[2] - q[2])
+      for (const [a, b] of points) {
+        const [x, y] = [x0 + ((x1 - x0) * a) / 10, y0 + ((y1 - y0) * b) / 10]
+        const [cx, cy] = [box.left + x, box.top + y]
+        if (toitVise([x, y]) === i && cible.contains(document.elementFromPoint(cx, cy)))
+          return [cx, cy]
+      }
+      return null
     },
   })
 })
@@ -328,6 +600,7 @@ onBeforeUnmount(() => {
   timers = []
   locked = true
   owl = null
+  vol = null
   map.value?.setTarget(undefined)
   clearE2e()
 })
@@ -347,9 +620,26 @@ onBeforeUnmount(() => {
     @quit="router.push('/')"
   >
     <p class="col-span-2 text-center text-[15px] text-balance text-muted md:text-base">
-      Touche un <b class="text-ink">toit en jaune</b> pour y sauter : on plane loin vers le bas, on
-      grimpe mal. Pose-toi sur un toit <b class="text-cassis">bordé de cassis</b>, près de la photo.
+      Touche un <b class="text-ink">toit doré</b> pour y sauter, grappille les
+      <b class="text-ink">pots de moutarde</b> et pose-toi sous le
+      <b class="text-cassis">faisceau</b>.
     </p>
+    <UButton
+      color="neutral"
+      variant="outline"
+      class="justify-center rounded-full"
+      data-testid="tourner-gauche"
+      @click="tournerVue(-1)"
+      >↺ Tourner</UButton
+    >
+    <UButton
+      color="neutral"
+      variant="outline"
+      class="justify-center rounded-full"
+      data-testid="tourner-droite"
+      @click="tournerVue(1)"
+      >Tourner ↻</UButton
+    >
   </GameShell>
   <ResultModal
     v-if="result"

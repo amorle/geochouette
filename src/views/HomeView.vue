@@ -43,7 +43,7 @@ const GAMES: GameCard[] = [
     id: 'toits',
     to: '/toits',
     name: 'De toit en toit',
-    desc: 'Incarne la chouette et file du jardin Darcy à Notre-Dame en sautant de toit en toit, sur les vrais bâtiments de Dijon en relief.',
+    desc: 'Incarne la chouette et file du jardin Darcy à Notre-Dame en sautant de toit en toit, sur les vrais bâtiments de Dijon en 3D, en grappillant les pots de moutarde.',
     icon: 'roof',
     cover: PARCOURS.find((e) => e.id === 'parcours-tour') ?? PARCOURS[0]!,
   },

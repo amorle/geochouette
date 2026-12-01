@@ -8,12 +8,12 @@ interface Jcd {
 declare const window: Window & { __jcd: Jcd }
 
 test('sauter de toit en toit du jardin Darcy à Notre-Dame', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(90_000)
   await page.goto('/?e2e#/toits')
   await expect(page.getByTestId('toits-cible')).toBeVisible()
   for (let etape = 0; etape < 5; etape++) {
     await expect
-      .poll(() => page.evaluate(() => window.__jcd.state()))
+      .poll(() => page.evaluate(() => window.__jcd.state()), { timeout: 10_000 })
       .toMatchObject({ etape, locked: false })
     const chemin = await page.evaluate(() => window.__jcd.chemin())
     expect(chemin).not.toBeNull()

@@ -45,7 +45,7 @@ export function tileLayer(url: string, maxZoom: number, className?: string): Til
 }
 
 /** Fond « papier » dessiné à partir des communes, quand les fonds IGN sont injoignables. */
-export function paperLayer(): VectorLayer<VectorSource> {
+export function paperLayer(className?: string): VectorLayer<VectorSource> {
   const features = metropole.communes.map((c, i) => {
     const f = new Feature(toGeometry(c.type, c.coords))
     f.setStyle(
@@ -56,7 +56,7 @@ export function paperLayer(): VectorLayer<VectorSource> {
     )
     return f
   })
-  return new VectorLayer({ source: new VectorSource({ features }) })
+  return new VectorLayer({ source: new VectorSource({ features }), className })
 }
 
 export function outlineLayer(onPhoto: boolean): VectorLayer<VectorSource> {

@@ -1,5 +1,6 @@
 /** Règles de « De toit en toit » : géométrie des toits, portée des sauts, plus court chemin. */
 import type { Coordinate } from 'ol/coordinate'
+import { dedans } from '@/lib/vue3d'
 
 /** Un toit : hauteur en mètres et emprise au sol (anneau plat [x0, y0, x1, y1…] en EPSG:3857). */
 export interface Toit {
@@ -11,13 +12,8 @@ export interface Toit {
 
 /** Unités EPSG:3857 par mètre réel, à la latitude de Dijon. */
 export const M = 1 / Math.cos((47.322 * Math.PI) / 180)
-/** Inclinaison de la vue 2,5D : un toit est dessiné décalé vers le nord de TILT × sa hauteur. */
-export const TILT = 0.6
 /** Distance (m) entre une étape et un toit pour que s'y poser valide l'étape. */
 export const RAYON_ETAPE = 30
-
-/** Décalage vers le nord (unités EPSG:3857) du toit dessiné, selon la hauteur du bâtiment. */
-export const decalage = (h: number): number => h * M * TILT
 
 /**
  * Portée d'un saut en mètres selon la différence de hauteur (cible − départ) : 30 m à niveau,
@@ -27,30 +23,26 @@ export function portee(dh: number): number {
   return Math.min(70, Math.max(0, 30 - (dh > 0 ? 2 * dh : 1.5 * dh)))
 }
 
-/** Points d'une étape selon le nombre de sauts et le minimum possible. */
-export function pointsEtape(sauts: number, minimum: number): number {
-  return Math.max(20, 100 - 15 * Math.max(0, sauts - minimum))
+/** Pots de moutarde posés sur les toits à chaque étape (au plus). */
+export const POTS_PAR_ETAPE = 2
+
+/**
+ * Points d'une étape (100 au plus) : 15 de moins par saut au-delà du minimum, 20 au moins. Chaque
+ * pot posé vaut 10 points, et chaque pot ramassé excuse le saut de détour qu'il a coûté.
+ */
+export function pointsEtape(sauts: number, minimum: number, pots = 0, poses = 0): number {
+  const exces = Math.max(0, sauts - minimum - pots)
+  return Math.max(20, 100 - 10 * poses - 15 * exces) + 10 * pots
 }
 
-/** Construit les toits, triés du nord au sud (ordre de dessin : les plus proches en dernier). */
+/** Construit les toits à partir des données [hauteur, anneau]. */
 export function chargerToits(data: [number, number[]][]): Toit[] {
-  return data
-    .map(([h, ring]) => {
-      const xs = ring.filter((_, i) => i % 2 === 0)
-      const ys = ring.filter((_, i) => i % 2 === 1)
-      const ext: Toit['ext'] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-      return { h, ring, ext }
-    })
-    .sort((a, b) => b.ext[1] - a.ext[1])
-}
-
-function dedans(x: number, y: number, ring: number[]): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-    const [xi, yi, xj, yj] = [ring[i]!, ring[i + 1]!, ring[j]!, ring[j + 1]!]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
+  return data.map(([h, ring]) => {
+    const xs = ring.filter((_, i) => i % 2 === 0)
+    const ys = ring.filter((_, i) => i % 2 === 1)
+    const ext: Toit['ext'] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+    return { h, ring, ext }
+  })
 }
 
 /** Distance (unités EPSG:3857) d'un point à une emprise, nulle à l'intérieur. */
@@ -68,17 +60,6 @@ function distance(x: number, y: number, ring: number[]): number {
 
 /** Distance en mètres d'un point au sol à un toit. */
 export const distanceToit = (p: Coordinate, t: Toit): number => distance(p[0]!, p[1]!, t.ring) / M
-
-/** Toit dessiné sous un point de la carte (le plus proche de la caméra), ou -1. */
-export function toitSous(toits: readonly Toit[], p: Coordinate): number {
-  for (let i = toits.length - 1; i >= 0; i--) {
-    const t = toits[i]!
-    const y = p[1]! - decalage(t.h)
-    if (p[0]! >= t.ext[0] && p[0]! <= t.ext[2] && y >= t.ext[1] && y <= t.ext[3])
-      if (dedans(p[0]!, y, t.ring)) return i
-  }
-  return -1
-}
 
 /** Distance minimale en mètres entre deux toits (atteinte en un sommet de l'un d'eux). */
 export function ecart(a: Toit, b: Toit): number {
@@ -141,17 +122,56 @@ export function toitLePlusProche(toits: readonly Toit[], p: Coordinate): number 
 /** Nombre d'étapes du parcours à rejoindre (le départ est l'étape 0, le jardin Darcy). */
 export const ETAPES_TOITS = 5
 
-/** Un point du toit `i` visible à l'écran (non masqué par un toit plus proche), au sol, ou null. */
-export function pointVisible(toits: readonly Toit[], i: number): Coordinate | null {
-  const t = toits[i]!
+/** Un point à l'intérieur de l'emprise d'un toit (au plus près de son centre). */
+export function pointInterieur(t: Toit): Coordinate {
+  const [x0, y0, x1, y1] = t.ext
+  let best: Coordinate = [t.ring[0]!, t.ring[1]!]
+  let d = Infinity
   for (let a = 1; a < 10; a++)
     for (let b = 1; b < 10; b++) {
-      const p = [
-        t.ext[0] + ((t.ext[2] - t.ext[0]) * a) / 10,
-        t.ext[1] + ((t.ext[3] - t.ext[1]) * b) / 10,
-      ]
-      if (dedans(p[0]!, p[1]!, t.ring) && toitSous(toits, [p[0]!, p[1]! + decalage(t.h)]) === i)
-        return p
+      const p = [x0 + ((x1 - x0) * a) / 10, y0 + ((y1 - y0) * b) / 10]
+      const dc = Math.hypot(a - 5, b - 5)
+      if (dc < d && dedans(p[0]!, p[1]!, t.ring)) [best, d] = [p, dc]
     }
-  return null
+  return best
+}
+
+/** Graphe des sauts possibles : pour chaque toit, les toits atteignables en un saut. */
+export const graphe = (toits: readonly Toit[]): number[][] => toits.map((_, i) => voisins(toits, i))
+
+/** Nombre minimal de sauts depuis les toits `departs` vers chaque toit (-1 : inatteignable). */
+export function distances(adj: readonly number[][], departs: readonly number[]): number[] {
+  const d = adj.map(() => -1)
+  let file = departs.slice()
+  for (const i of file) d[i] = 0
+  for (let n = 1; file.length; n++) {
+    const suivante: number[] = []
+    for (const i of file)
+      for (const j of adj[i]!)
+        if (d[j] === -1) {
+          d[j] = n
+          suivante.push(j)
+        }
+    file = suivante
+  }
+  return d
+}
+
+/** Toits d'arrivée d'une étape : ceux où se poser la valide. */
+export const toitsBut = (toits: readonly Toit[], cible: Coordinate): number[] =>
+  toits.flatMap((t, i) => (distanceToit(cible, t) <= RAYON_ETAPE ? [i] : []))
+
+/**
+ * Toits où poser un pot de moutarde : hors du plus court chemin, mais à un seul saut de détour
+ * (aller au pot puis au but coûte exactement un saut de plus que le minimum).
+ */
+export function toitsAPots(adj: readonly number[][], depuis: number, buts: readonly number[]) {
+  const aller = distances(adj, [depuis])
+  const inverse: number[][] = adj.map(() => [])
+  adj.forEach((js, i) => js.forEach((j) => inverse[j]!.push(i)))
+  const retour = distances(inverse, buts)
+  const min = Math.min(...buts.map((b) => aller[b]!).filter((d) => d >= 0))
+  return adj.flatMap((_, j) =>
+    aller[j]! > 0 && retour[j]! > 0 && aller[j]! + retour[j]! === min + 1 ? [j] : [],
+  )
 }

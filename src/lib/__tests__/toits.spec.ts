@@ -6,11 +6,14 @@ import {
   M,
   chargerToits,
   cheminMin,
-  decalage,
+  distances,
+  graphe,
+  pointInterieur,
   pointsEtape,
   portee,
   toitLePlusProche,
-  toitSous,
+  toitsAPots,
+  toitsBut,
 } from '@/lib/toits'
 
 const carre = (x: number, y: number, c: number, h: number): [number, number[]] => [
@@ -34,14 +37,29 @@ describe('pointsEtape', () => {
     expect(pointsEtape(5, 3)).toBe(70)
     expect(pointsEtape(20, 3)).toBe(20)
   })
+
+  it('compte 10 points par pot et pardonne le détour pris pour le ramasser', () => {
+    expect(pointsEtape(3, 3, 0, 2)).toBe(80)
+    expect(pointsEtape(4, 3, 1, 2)).toBe(90)
+    expect(pointsEtape(5, 3, 2, 2)).toBe(100)
+    expect(pointsEtape(6, 3, 2, 2)).toBe(85)
+  })
 })
 
-describe('toitSous', () => {
-  it('trouve le toit dessiné décalé vers le nord selon sa hauteur', () => {
-    const toits = chargerToits([carre(0, 0, 100, 10)])
-    expect(toitSous(toits, [50, 50])).toBe(0)
-    expect(toitSous(toits, [50, 100 + decalage(10) - 1])).toBe(0)
-    expect(toitSous(toits, [50, decalage(10) - 1])).toBe(-1)
+describe('pointInterieur', () => {
+  it('donne un point dans l’emprise, même en L', () => {
+    const [t] = chargerToits([[5, [0, 0, 100, 0, 100, 20, 20, 20, 20, 100, 0, 100, 0, 0]]])
+    const [x, y] = pointInterieur(t!)
+    expect(x! < 20 || y! < 20).toBe(true)
+  })
+})
+
+describe('toitsAPots', () => {
+  it('pose les pots à un saut de détour, hors du plus court chemin', () => {
+    // 0 → 1 → 2 en ligne, 3 accroché à 1 et à 2 (détour d’un saut), 4 isolé.
+    const adj = [[1], [0, 2, 3], [1, 3], [1, 2], []]
+    expect(distances(adj, [0])).toEqual([0, 1, 2, 2, -1])
+    expect(toitsAPots(adj, 0, [2])).toEqual([3])
   })
 })
 
@@ -69,5 +87,19 @@ describe('cheminMin', () => {
       depuis = chemin?.[chemin.length - 1] ?? depuis
     }
     expect(inatteignables).toEqual([])
+  })
+
+  it('trouve des pots de moutarde à placer à chaque étape', () => {
+    const toits = chargerToits(toitsJson.toits as [number, number[]][])
+    const adj = graphe(toits)
+    let depuis = toitLePlusProche(toits, PARCOURS[0]!.p)
+    const sansPot: string[] = []
+    for (const etape of PARCOURS.slice(1, 1 + ETAPES_TOITS)) {
+      const buts = toitsBut(toits, etape.p)
+      if (!toitsAPots(adj, depuis, buts).length) sansPot.push(etape.nom)
+      const chemin = cheminMin(toits, depuis, etape.p)!
+      depuis = chemin[chemin.length - 1]!
+    }
+    expect(sansPot).toEqual([])
   })
 })

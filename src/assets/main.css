@@ -298,6 +298,24 @@ body {
   .toits-cible .arrow-ring {
     display: none;
   }
+  /* Scène 3D : la carte est plus haute que l'écran ; le sol, écrasé par l'inclinaison
+     de la caméra, le remplit exactement. Les bâtiments sont projetés par ToitsView. */
+  .toits-scene {
+    position: absolute;
+    inset-inline: 0;
+    top: calc((1 - 1 / var(--cos)) * 50%);
+    height: calc(100% / var(--cos));
+  }
+  .toits-sol {
+    transform: scaleY(var(--cos));
+    filter: sepia(0.25) saturate(0.7) brightness(1.04);
+  }
+  .toits-brume {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgb(214 228 240 / 0.85), rgb(214 228 240 / 0) 38%);
+  }
   .pigeon {
     width: 58px;
     height: 44px;
