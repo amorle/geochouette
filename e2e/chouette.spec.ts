@@ -1,6 +1,8 @@
 import { expect, test } from './fixtures'
 
 test('rattraper la chouette sur tout le parcours', async ({ page }) => {
+  // 11 étapes animées : environ 30 s, au-delà du délai par défaut sur une machine chargée.
+  test.setTimeout(60_000)
   await page.goto('/?e2e#/chouette')
   for (let step = 1; step <= 11; step++) {
     const arrow = page.getByTestId('arrow')
