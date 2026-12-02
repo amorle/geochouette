@@ -174,6 +174,8 @@ const result = ref<{ score: number; previous?: number } | null>(null)
 
 /** Polygones dessinés à la dernière image, du plus lointain au plus proche, pour viser au doigt. */
 let dessines: { i: number; polys: number[][] }[] = []
+/** Saut visé à la souris, dont on dessine l'arc avant de sauter. */
+let apercu: { i: number; vers: Coordinate } | null = null
 
 const attribution = computed(
   () =>
@@ -382,6 +384,35 @@ function rendu(fs: FrameState): HTMLElement {
   }
   ctx.setLineDash([])
 
+  // Arc du saut visé : rouge si un pigeon le croiserait en partant maintenant.
+  if (apercu && !vol && !locked) {
+    const [de, vers] = [owlPos, apercu.vers]
+    const [ha, hb] = [TOITS[toit.value]!.h, TOITS[apercu.i]!.h]
+    const dist = Math.hypot(vers[0]! - de[0]!, vers[1]! - de[1]!) / M
+    const danger = collision(
+      volee.map((v) => v.p),
+      temps(),
+      de,
+      vers,
+      ha,
+      hb,
+    )
+    const pts: number[] = []
+    for (let k = 0; k <= 24; k++) {
+      const x = de[0]! + ((vers[0]! - de[0]!) * k) / 24
+      const y = de[1]! + ((vers[1]! - de[1]!) * k) / 24
+      pts.push(...haut(x, y, hauteurVol(ha, hb, dist, k / 24)))
+    }
+    ctx.beginPath()
+    for (let k = 0; k < pts.length; k += 2) ctx.lineTo(pts[k]!, pts[k + 1]!)
+    ctx.setLineDash([2, 7])
+    ctx.lineCap = 'round'
+    ctx.lineWidth = 5
+    ctx.strokeStyle = danger ? '#c8402f' : '#fffbe8'
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+
   // Faisceau lumineux au-dessus de l'étape à rejoindre.
   const et = ETAPES[etape.value]
   let sommet: [number, number] | null = null
@@ -448,6 +479,10 @@ function buildMap() {
   const m = createMap(scene3d, [sol, scene], true)
   m.addInteraction(new PinchRotate())
   m.on('click', (ev) => clic(ev.pixel))
+  scene3d.addEventListener('pointerleave', () => survol([-1, -1]))
+  m.on('pointermove', (ev) => {
+    if ((ev.originalEvent as PointerEvent).pointerType === 'mouse' && !ev.dragging) survol(ev.pixel)
+  })
   // Une direction de la carte d'angle a apparaît à l'écran sous l'angle (rotation − a).
   const vent = () => {
     cap.value = m.getView().getRotation()
@@ -561,6 +596,25 @@ function commencerEtape() {
   redessiner()
 }
 
+/** Point du toit i sous le pixel px (ou un point du toit si le pixel tombe sur un mur). */
+function arriveeSous(px: readonly number[], i: number): Coordinate {
+  const m = map.value!
+  const b = TOITS[i]!
+  const cam = camera(m.getSize()![1]! / 2, M / m.getView().getResolution()!)
+  const sol = m.getCoordinateFromPixel(depuisEcran(cam, px[0]!, px[1]!, b.h))
+  return sol && dedans(sol[0]!, sol[1]!, b.ring) ? sol : pointInterieur(b)
+}
+
+/** À la souris : aperçu du saut vers le toit survolé, s'il est atteignable. */
+function survol(px: readonly number[]) {
+  const i = locked ? -1 : toitVise(px)
+  apercu =
+    i >= 0 && i !== toit.value && proches.value.has(i) ? { i, vers: arriveeSous(px, i) } : null
+  const cible = map.value?.getTargetElement() as HTMLElement | undefined
+  if (cible) cible.style.cursor = apercu ? 'pointer' : ''
+  redessiner()
+}
+
 function clic(px: readonly number[]) {
   if (locked) return
   const vers = toitVise(px)
@@ -586,12 +640,8 @@ function clic(px: readonly number[]) {
   sauts.value++
   tone.value = null
   label.value = `${sauts.value} saut${sauts.value > 1 ? 's' : ''} · toit à ${b.h} m`
-  // Point du toit sous le doigt (ou un point du toit si l'on a touché un mur).
-  const m = map.value!
-  const cam = camera(m.getSize()![1]! / 2, M / m.getView().getResolution()!)
-  const sol = m.getCoordinateFromPixel(depuisEcran(cam, px[0]!, px[1]!, b.h))
-  const arrivee = sol && dedans(sol[0]!, sol[1]!, b.ring) ? sol : pointInterieur(b)
-  voler(arrivee, vers, () => {
+  apercu = null
+  voler(arriveeSous(px, vers), vers, () => {
     if (buts.has(vers)) {
       if (pots.delete(vers)) ramasses.value++
       return etapeAtteinte()
@@ -700,6 +750,7 @@ function animerPigeons() {
   const size = m?.getSize()
   const res = m?.getView().getResolution()
   if (!m || !size || !res) return
+  if (apercu && volee.length) redessiner()
   const cam = camera(size[1]! / 2, M / res)
   const t = temps()
   for (const v of volee) {
