@@ -161,15 +161,20 @@ export function distances(adj: readonly number[][], departs: readonly number[]):
 export const toitsBut = (toits: readonly Toit[], cible: Coordinate): number[] =>
   toits.flatMap((t, i) => (distanceToit(cible, t) <= RAYON_ETAPE ? [i] : []))
 
+/** Pour chaque toit, le nombre minimal de sauts qui restent jusqu'aux `buts` (-1 : impossible). */
+export function sautsRestants(adj: readonly number[][], buts: readonly number[]): number[] {
+  const inverse: number[][] = adj.map(() => [])
+  adj.forEach((js, i) => js.forEach((j) => inverse[j]!.push(i)))
+  return distances(inverse, buts)
+}
+
 /**
  * Toits où poser un pot de moutarde : hors du plus court chemin, mais à un seul saut de détour
  * (aller au pot puis au but coûte exactement un saut de plus que le minimum).
  */
 export function toitsAPots(adj: readonly number[][], depuis: number, buts: readonly number[]) {
   const aller = distances(adj, [depuis])
-  const inverse: number[][] = adj.map(() => [])
-  adj.forEach((js, i) => js.forEach((j) => inverse[j]!.push(i)))
-  const retour = distances(inverse, buts)
+  const retour = sautsRestants(adj, buts)
   const min = Math.min(...buts.map((b) => aller[b]!).filter((d) => d >= 0))
   return adj.flatMap((_, j) =>
     aller[j]! > 0 && retour[j]! > 0 && aller[j]! + retour[j]! === min + 1 ? [j] : [],

@@ -30,6 +30,7 @@ import {
   pigeonEn,
   pigeons,
   pigeonsAEtape,
+  sautsRestants,
   ecart,
   graphe,
   pointInterieur,
@@ -162,6 +163,8 @@ let poses = 0
 const ramasses = ref(0)
 /** Toits où se poser valide l'étape. */
 let buts = new Set<number>()
+/** Sauts minimaux restants depuis chaque toit jusqu'à l'étape. */
+let restants: number[] = []
 const proches = computed(() => new Set(adj[toit.value] ?? []))
 const scores = ref<number[]>([])
 const label = ref('')
@@ -539,6 +542,7 @@ function commencerEtape() {
   sauts.value = 0
   ramasses.value = 0
   buts = new Set(toitsBut(TOITS, e.p))
+  restants = sautsRestants(adj, [...buts])
   const route = cheminMin(TOITS, toit.value, e.p) ?? []
   minimum.value = route.length
   lacherPigeons(route)
@@ -588,12 +592,23 @@ function clic(px: readonly number[]) {
   const sol = m.getCoordinateFromPixel(depuisEcran(cam, px[0]!, px[1]!, b.h))
   const arrivee = sol && dedans(sol[0]!, sol[1]!, b.ring) ? sol : pointInterieur(b)
   voler(arrivee, vers, () => {
-    if (pots.delete(vers)) {
+    if (buts.has(vers)) {
+      if (pots.delete(vers)) ramasses.value++
+      return etapeAtteinte()
+    }
+    const pot = pots.delete(vers)
+    if (pot) {
       ramasses.value++
       playSound('tick', prefs.muted)
-      label.value = `Pot de moutarde ! ${ramasses.value}/${poses} · +10 pts`
     }
-    if (buts.has(vers)) return etapeAtteinte()
+    // Encore combien de sauts au mieux, et si le dernier était un détour (hors pot ramassé).
+    const reste = restants[vers]!
+    const detour = sauts.value + reste > minimum.value + ramasses.value
+    label.value =
+      (pot
+        ? `Pot de moutarde ! ${ramasses.value}/${poses} · +10 pts`
+        : `${sauts.value} saut${sauts.value > 1 ? 's' : ''}${detour ? ' · détour !' : ''}`) +
+      ` · encore ${reste} au mieux`
     locked = false
     cadrer(false)
     redessiner()

@@ -17,6 +17,7 @@ import {
   pointsEtape,
   portee,
   toitLePlusProche,
+  sautsRestants,
   toitsAPots,
   toitsBut,
   touche,
@@ -66,6 +67,11 @@ describe('toitsAPots', () => {
     const adj = [[1], [0, 2, 3], [1, 3], [1, 2], []]
     expect(distances(adj, [0])).toEqual([0, 1, 2, 2, -1])
     expect(toitsAPots(adj, 0, [2])).toEqual([3])
+  })
+
+  it('compte les sauts qui restent jusqu’au but, dans le sens des sauts possibles', () => {
+    // 0 peut sauter sur 1 mais pas l’inverse (mur trop haut).
+    expect(sautsRestants([[1], [2], [], []], [2])).toEqual([2, 1, 0, -1])
   })
 })
 
