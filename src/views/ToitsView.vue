@@ -820,18 +820,26 @@ onMounted(async () => {
       const xs = bord.filter((_, k) => k % 2 === 0)
       const ys = bord.filter((_, k) => k % 2 === 1)
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-      // Le point du toit le plus central, que ni la consigne ni le tiroir ne recouvrent.
+      // Le point du toit le plus central, que ni la consigne ni le tiroir ne recouvrent, de
+      // préférence loin du bord (la souris arrondit les coordonnées) : à 3 px, puis sans marge.
       const cible = m.getTargetElement() as HTMLElement
       const points = []
       for (let a = 1; a < 10; a++)
         for (let b = 1; b < 10; b++) points.push([a, b, Math.hypot(a - 5, b - 5)] as const)
       points.sort((p, q) => p[2] - q[2])
-      for (const [a, b] of points) {
-        const [x, y] = [x0 + ((x1 - x0) * a) / 10, y0 + ((y1 - y0) * b) / 10]
-        const [cx, cy] = [box.left + x, box.top + y]
-        if (toitVise([x, y]) === i && cible.contains(document.elementFromPoint(cx, cy)))
-          return [cx, cy]
-      }
+      for (const marge of [3, 0])
+        for (const [a, b] of points) {
+          const [x, y] = [x0 + ((x1 - x0) * a) / 10, y0 + ((y1 - y0) * b) / 10]
+          const [cx, cy] = [box.left + x, box.top + y]
+          const voisins = [-marge, 0, marge].flatMap((dx) =>
+            [-marge, 0, marge].map((dy) => [x + dx, y + dy]),
+          )
+          if (
+            voisins.every((p) => toitVise(p) === i) &&
+            cible.contains(document.elementFromPoint(cx, cy))
+          )
+            return [cx, cy]
+        }
       return null
     },
   })

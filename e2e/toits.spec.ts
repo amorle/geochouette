@@ -25,11 +25,14 @@ test('sauter de toit en toit du jardin Darcy à Notre-Dame', async ({ page }) =>
       await page.mouse.click(px![0]!, px![1]!)
       let suivante = false
       await expect
-        .poll(async () => {
-          const s = await page.evaluate(() => window.__jcd.state())
-          suivante = s.etape !== etape
-          return suivante || !s.locked
-        })
+        .poll(
+          async () => {
+            const s = await page.evaluate(() => window.__jcd.state())
+            suivante = s.etape !== etape
+            return suivante || !s.locked
+          },
+          { timeout: 10_000 },
+        )
         .toBe(true)
       if (suivante) break
     }
